@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SUSPICIOUS</title> <link rel="stylesheet" href="./CSS/LOVE.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      overflow: hidden;
+      background-color: #18181b;
+    }
+
+    /* 共用畫面切換 */
+    .screen {
+      display: none;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    /* ========== 1. 授權碼畫面 (1703) ========== */
+    #lockScreen {
+      background-color: #8fa9a7;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .lock-card {
+      width: min(460px, 100%);
+      background-color: #ffffff;
+      padding: 40px 36px 34px;
+      border-radius: 8px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .lock-title {
+      font-size: clamp(1.3rem, 4vw, 1.65rem);
+      font-weight: 800;
+      color: #111827;
+      letter-spacing: 0.04em;
+      text-align: center;
+    }
+
+    .pin-panel {
+      margin-top: 26px;
+      width: 100%;
+      background-color: #cfd7d7;
+      padding: 28px 20px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .pin-panel.is-error {
+      animation: pinShake 0.35s ease;
+    }
+
+    .pin-input {
+      width: 48px;
+      height: 54px;
+      border: none;
+      border-bottom: 4px solid #111827;
+      background-color: transparent;
+      text-align: center;
+      font-size: 2rem;
+      font-weight: 800;
+      color: #111827;
+      outline: none;
+      border-radius: 0;
+      caret-color: #df5a78;
+      transition: border-color 0.15s ease;
+    }
+
+    .pin-input:focus {
+      border-bottom-color: #df5a78;
+    }
+
+    .lock-error {
+      margin-top: 14px;
+      height: 22px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #dc2626;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .lock-error.is-show {
+      opacity: 1;
+    }
+
+    @keyframes pinShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+
+    /* ========== 2. SUSPICIOUS 選擇主頁 ========== */
+    #suspiciousScreen {
+      background-color: #ffffff;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 24px 24px 36px;
+      overflow-y: auto;
+    }
+
+    .sus-header {
+      width: 100%;
+      max-width: 1180px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-shrink: 0;
+    }
+
+    .sus-title {
+      grid-column: 2;
+      font-size: clamp(2.5rem, 6vw, 4.5rem);
+      font-weight: 800;
+      color: #ef69a8;
+      text-align: center;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      text-shadow: 0 2px 10px rgba(239, 105, 168, 0.25);
+      user-select: none;
+    }
+
+    .sus-header-right {
+      grid-column: 3;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 14px;
+    }
+
+    /* 右上黃油麵包圖片框 */
+    .butter-slot {
+      width: 120px;
+      height: 82px;
+      border-radius: 10px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background-color: #fdf2f8;
+      border: 2px solid #fbcfe8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .butter-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .sus-settings-btn {
+      padding: 8px 22px;
+      border: 4px solid #df5a78;
+      border-radius: 14px;
+      background-color: #ffffff;
+      color: #ef69a8;
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+
+    .sus-settings-btn:hover {
+      background-color: #fff1f5;
+    }
+
+    .sus-settings-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* 四張角色卡片 */
+    .card-grid {
+      width: 100%;
+      max-width: 1180px;
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+      align-items: center;
+    }
+
+    .char-card {
+      aspect-ratio: 6 / 10;
+      background-color: #ffffff;
+      border: 6px solid #df5a78;
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .char-card.is-ready {
+      cursor: pointer;
+    }
+
+    .char-card.is-ready:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 26px rgba(223, 90, 120, 0.28);
+    }
+
+    .char-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .dev-label {
+      color: #ef69a8;
+      font-size: clamp(1.35rem, 2.3vw, 2.1rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      user-select: none;
+    }
+
+    /* 圖片尚未放入時的提示佔位 */
+    .media-fallback {
+      display: none;
+      width: 100%;
+      height: 100%;
+      padding: 12px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 6px;
+      color: #be185d;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background-color: #fdf2f8;
+      border: 2px dashed #f472b6;
+      user-select: none;
+    }
+
+    .media-fallback.dark {
+      color: #f4f4f5;
+      background-color: #27272a;
+      border: 2px dashed rgba(255, 255, 255, 0.35);
+      font-size: 1rem;
+    }
+
+    /* ========== 3. 角色互動畫面 ========== */
+    #interactScreen {
+      background-color: #18181b;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .scene-media-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100vw;
+      max-height: 100vh;
+      max-height: 100dvh;
+      line-height: 0;
+    }
+
+    /* 若尚未放入主場景圖，維持 16:9 視窗尺寸方便測試 */
+    .scene-media-wrap.is-missing {
+      width: min(100vw, 177.78vh);
+      width: min(100vw, 177.78dvh);
+      height: min(100vh, 56.25vw);
+      height: min(100dvh, 56.25vw);
+    }
+
+    #sceneImg,
+    #sceneVideo {
+      display: block;
+      max-width: 100vw;
+      max-height: 100vh;
+      max-height: 100dvh;
+      width: auto;
+      height: auto;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    #sceneVideo {
+      display: none;
+      background-color: #000000;
+    }
+
+    /* 透明 SVG 六區域觸碰熱區 */
+    .hitbox-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+      touch-action: manipulation;
+    }
+
+    .hitbox-zone {
+      fill: rgba(255, 255, 255, 0);
+      stroke: transparent;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 除錯模式：將 JS 的 DEBUG_HITBOX 改為 true 即可看到 6 個彩色熱區 */
+    .hitbox-svg.debug-hitboxes .hitbox-zone {
+      stroke: #c026d3;
+      stroke-width: 3;
+    }
+    .hitbox-svg.debug-hitboxes .zone-head { fill: rgba(220, 220, 220, 0.5); }
+    .hitbox-svg.debug-hitboxes .zone-cheek { fill: rgba(250, 204, 21, 0.55); }
+    .hitbox-svg.debug-hitboxes .zone-arm { fill: rgba(34, 197, 94, 0.55); }
+    .hitbox-svg.debug-hitboxes .zone-chest { fill: rgba(6, 182, 212, 0.55); }
+    .hitbox-svg.debug-hitboxes .zone-skirt { fill: rgba(220, 38, 38, 0.55); }
+    .hitbox-svg.debug-hitboxes .zone-thigh { fill: rgba(126, 34, 206, 0.55); }
+
+    /* 互動畫面按鈕 */
+    .ui-ctrl {
+      transition: opacity 0.2s ease, transform 0.12s ease, background-color 0.15s ease;
+    }
+
+    .interact-top-left {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+    }
+
+    .interact-top-right {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .interact-btn {
+      padding: 6px 14px;
+      background-color: rgba(255, 255, 255, 0.94);
+      color: #111827;
+      border: 3px solid #dc4c5d;
+      border-radius: 8px;
+      font-size: clamp(0.88rem, 1.8vw, 1.15rem);
+      font-weight: 800;
+      line-height: 1.2;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    }
+
+    .interact-btn:hover {
+      background-color: #fff1f2;
+    }
+
+    .interact-btn:active {
+      transform: scale(0.95);
+    }
+
+    .interact-btn.is-active-video {
+      background-color: #ffe4e6;
+      color: #9f1239;
+    }
+
+    .sus-mode-btn {
+      position: absolute;
+      right: 16px;
+      bottom: 14px;
+      z-index: 20;
+      padding: 6px 14px;
+      background-color: rgba(255, 255, 255, 0.92);
+      color: #f472b6;
+      border: 3px solid #df5a78;
+      border-radius: 10px;
+      font-size: clamp(0.88rem, 1.8vw, 1.1rem);
+      font-weight: 800;
+      line-height: 1.2;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .sus-mode-btn:hover {
+      background-color: #fdf2f8;
+    }
+
+    /* 1.5 秒提示詞 */
+    .hint-toast {
+      position: absolute;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px);
+      z-index: 30;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background-color: rgba(17, 24, 39, 0.85);
+      color: #7dd3fc;
+      border: 1px solid rgba(125, 211, 252, 0.5);
+      font-size: clamp(0.9rem, 1.8vw, 1.08rem);
+      font-weight: 700;
+      line-height: 1.3;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .hint-toast.is-show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 觸碰後顯示 3 秒的字幕 */
+    .touch-subtitle {
+      position: absolute;
+      left: 14%;
+      bottom: 11%;
+      z-index: 25;
+      max-width: 60%;
+      padding: 6px 16px;
+      border-radius: 10px;
+      background-color: rgba(0, 0, 0, 0.55);
+      color: #ffffff;
+      font-size: clamp(1rem, 2.3vw, 1.45rem);
+      font-weight: 800;
+      line-height: 1.4;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .touch-subtitle.is-show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ========== 4. SUS模式 佔位畫面 ========== */
+    #susModeScreen {
+      background-color: #4b4b4b;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .sus-mode-card {
+      width: min(540px, 100%);
+      background-color: #ffffff;
+      padding: 46px 36px 36px;
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 30px;
+      text-align: center;
+    }
+
+    .sus-mode-text {
+      color: #111827;
+      font-size: clamp(1.4rem, 4vw, 2.25rem);
+      font-weight: 800;
+      line-height: 1.45;
+    }
+
+    .sus-mode-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .modal-btn {
+      padding: 10px 22px;
+      border-radius: 999px;
+      border: 3px solid #df5a78;
+      background-color: #ffffff;
+      color: #be185d;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .modal-btn.primary {
+      background-color: #df5a78;
+      color: #ffffff;
+    }
+
+    .modal-btn:hover {
+      filter: brightness(0.96);
+    }
+
+    /* 手機版調整 */
+    @media (max-width: 820px) {
+      .sus-header {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        margin-bottom: 18px;
+      }
+
+      .sus-title {
+        grid-column: 1;
+      }
+
+      .sus-header-right {
+        grid-column: 1;
+        justify-content: center;
+      }
+
+      .card-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 畫面 1：授權碼驗證（重開/重整必重輸 1703） ==================== -->
+  <section id="lockScreen" class="screen active" aria-label="授權碼驗證">
+    <div class="lock-card">
+      <h1 class="lock-title">請輸入作者給的授權碼</h1>
+      <div id="pinPanel" class="pin-panel">
+        <input class="pin-input" type="tel" inputmode="numeric" maxlength="1" aria-label="第1碼" autocomplete="off" />
+        <input class="pin-input" type="tel" inputmode="numeric" maxlength="1" aria-label="第2碼" autocomplete="off" />
+        <input class="pin-input" type="tel" inputmode="numeric" maxlength="1" aria-label="第3碼" autocomplete="off" />
+        <input class="pin-input" type="tel" inputmode="numeric" maxlength="1" aria-label="第4碼" autocomplete="off" />
+      </div>
+      <p id="lockError" class="lock-error">授權碼錯誤，請重新輸入</p>
+    </div>
+  </section>
+
+  <!-- ==================== 畫面 2：SUSPICIOUS 角色選擇主頁 ==================== -->
+  <section id="suspiciousScreen" class="screen" aria-label="SUSPICIOUS 主頁">
+    <header class="sus-header">
+      <h1 class="sus-title">suspicious</h1>
+
+      <div class="sus-header-right">
+        <!-- 【圖片置入 1】右上黃油麵包圖：把 ./butter.jpg 換成你的檔名（支援 jpg / png / gif） -->
+        <div class="butter-slot">
+          <img id="butterImg" src="IMG/Gemini_Generated_Image_22276855a26e3e82.jpeg" alt="黃油麵包" />
+          <div class="media-fallback">黃油麵包<br />./butter.jpg</div>
+        </div>
+
+        <!-- 設定按鈕：目前預留為可按但無反應 -->
+        <button id="btnSusSettings" class="sus-settings-btn" type="button">設定</button>
+      </div>
+    </header>
+
+    <main class="card-grid">
+      <!-- 【圖片置入 2】第 1 張角色卡片（GIF）：把 ./char1_card.gif 換成你的檔名 -->
+      <div id="cardChar1" class="char-card is-ready" role="button" tabindex="0" aria-label="進入角色 1">
+        <img id="char1CardImg" src="IMG/Gemini_Generated_Gif_34a61d9c406c78cc.gif" alt="角色1" />
+        <div class="media-fallback">角色卡片 GIF<br />./char1_card.gif</div>
+      </div>
+
+      <!-- 第 2 張卡片（開發中；以後要加圖把註解打開即可） -->
+      <div class="char-card" aria-label="開發中">
+        <span class="dev-label">開發中</span>
+        <!-- <img src="./char2_card.gif" alt="角色2" /> -->
+      </div>
+
+      <!-- 第 3 張卡片（開發中） -->
+      <div class="char-card" aria-label="開發中">
+        <span class="dev-label">開發中</span>
+        <!-- <img src="./char3_card.gif" alt="角色3" /> -->
+      </div>
+
+      <!-- 第 4 張卡片（開發中） -->
+      <div class="char-card" aria-label="開發中">
+        <span class="dev-label">開發中</span>
+        <!-- <img src="./char4_card.gif" alt="角色4" /> -->
+      </div>
+    </main>
+  </section>
+
+  <!-- ==================== 畫面 3：角色互動畫面 ==================== -->
+  <section id="interactScreen" class="screen" aria-label="角色互動畫面">
+    <div id="sceneMediaWrap" class="scene-media-wrap">
+
+      <!-- 【圖片置入 3】角色互動主畫面（GIF / JPG / PNG）：把 ./char1_scene.gif 換成你的檔名 -->
+      <img id="sceneImg" src="IMG/Gemini_Generated_Image_09df90abdf534143.jpeg" alt="角色互動畫面" />
+      <div id="sceneFallback" class="media-fallback dark">
+        找不到互動主畫面圖片<br />請將 ./char1_scene.gif 放在與 grandpa.html 同一資料夾
+      </div>
+      <!-- 【疊層圖片】去背透明 PNG（尺寸跟原圖一樣就不會歪） -->
+      <img id="reactionOverlay" class="reaction-overlay" src="" alt="" />
+
+      <!-- 【影片置入 4】按下「影片播放」後播放的影片：把 ./char1_video.mp4 換成你的檔名 -->
+      <video id="sceneVideo" playsinline preload="metadata">
+        <source src="VID/from-PixAI-2093894580832771482-0.mp4" type="video/mp4" />
+      </video>
+
+      <!-- 六個透明觸碰熱區（對應你的色塊圖 1~6） -->
+  <svg id="hitboxSvg" class="hitbox-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="觸碰感應區">
+      <!-- 1. 白色頭頂（含右側丸子頭，避開眼睛） -->
+      <polygon class="hitbox-zone zone-head" data-zone="head" points="406,238 416,175 438,122 472,74 514,48 568,48 612,96 630,158 642,226 638,284 590,295 526,282 466,266" />
+      <!-- 3. 綠色手臂（左 / 右，右側往下延伸包住整截黃色袖子） -->
+      <polygon class="hitbox-zone zone-arm" data-zone="arm" points="412,406 388,448 379,514 394,582 430,582 428,468" />
+      <polygon class="hitbox-zone zone-arm" data-zone="arm" points="556,482 588,510 608,560 594,638 574,686 548,680 546,608 554,542" />
+      <!-- 4. 淺藍色胸部（底邊沿著白色弧線往上微彎，跟裙子無縫接軌） -->
+      <polygon class="hitbox-zone zone-chest" data-zone="chest" points="408,505 452,515 486,550 522,560 556,570 558,568 548,686 508,698 468,690 434,672 414,648 408,568" />
+      <!-- 2. 黃色臉頰（左 / 右） -->
+      <polygon class="hitbox-zone zone-cheek" data-zone="cheek" points="442,424 469,430 492,448 484,490 460,484 440,452" />
+      <polygon class="hitbox-zone zone-cheek" data-zone="cheek" points="508,450 538,450 568,444 564,480 538,502 502,506" />
+      <!-- 5. 紅色裙子（上緣貼齊白色腰線，左側順著斜切白線收緊） -->
+      <polygon class="hitbox-zone zone-skirt" data-zone="skirt" points="414,648 434,700 468,710 508,720 548,700 546,768 510,788 452,794 426,760 416,735" />>
+      <!-- 6. 紫色大腿（左緣微收貼齊白色斜線，不再凸出到左邊地板） -->
+      <polygon class="hitbox-zone zone-thigh" data-zone="thigh" points="443,786 482,791 520,781 508,875 498,906 456,906 452,872" />
+</svg>
+
+      <!-- 返回 SUSPICIOUS 主頁 -->
+      <div class="interact-top-left">
+        <button id="btnBackToSus" class="interact-btn ui-ctrl" type="button">← 返回</button>
+      </div>
+
+      <!-- 右上角三顆按鈕：影片播放 / 禁音 / 隱藏UI -->
+      <div class="interact-top-right">
+        <button id="btnToggleVideo" class="interact-btn ui-ctrl" type="button">影片播放</button>
+        <button id="btnToggleMute" class="interact-btn ui-ctrl" type="button">禁音</button>
+        <button id="btnToggleUI" class="interact-btn ui-ctrl" type="button">隱藏UI</button>
+      </div>
+
+      <!-- 1.5 秒提示詞 -->
+      <div id="hintToast" class="hint-toast">可觸摸會有反應</div>
+
+      <!-- 觸碰後顯示 3 秒的字幕 -->
+      <div id="touchSubtitle" class="touch-subtitle">(J6)</div>
+
+      <!-- 右下角 SUS模式 -->
+      <button id="btnOpenSusMode" class="sus-mode-btn ui-ctrl" type="button">SUS模式</button>
+    </div>
+  </section>
+
+  <!-- ==================== 畫面 4：SUS模式 佔位頁 ==================== -->
+  <section id="susModeScreen" class="screen" aria-label="SUS模式">
+    <div class="sus-mode-card">
+      <p class="sus-mode-text">在這個模式中你是<br />個變態可以做不適<br />合公共場合的事情<br />如果我轉學成功我<br />就製作因為太多圖<br />層了還會被AI擋掉</p>
+      <div class="sus-mode-actions">
+        <button id="btnSusModeBackChar" class="modal-btn primary" type="button">返回角色畫面</button>
+        <button id="btnSusModeBackHome" class="modal-btn" type="button">返回 SUSPICIOUS</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      // ==================== 可快速調整的設定 ====================
+      const AUTH_CODE = "1703";     // 授權碼（不存入瀏覽器快取，重整就會重輸）
+      const DEBUG_HITBOX = false;   // 改成 true 可以看到 6 個觸碰區色塊，方便對齊你的原圖
+
+      // 各觸碰區字幕（目前預設皆顯示 (J6)，之後可分別改成不同台詞）
+      const HITBOX_SUBTITLES = {
+        head: "(好害羞)",
+        cheek: "(很軟嗎)",
+        arm: "(要帶我去哪裡)",
+        chest: "(這裡不可以碰啦)",
+        skirt: "(欸~不要抓我裙子)",
+        thigh: "(你這樣摸我會受不了)"
+      };
+      // 各觸碰區要疊上去的表情／姿勢圖（放 ./IMG/ 裡，留空 "" 代表不換圖）
+      const HITBOX_OVERLAYS = {
+        head: "",
+        cheek: "",
+        arm: "",
+        chest: "",
+        skirt: "",
+        thigh: ""
+      };
+      // ==================== DOM 元素 ====================
+      const lockScreen = document.getElementById("lockScreen");
+      const suspiciousScreen = document.getElementById("suspiciousScreen");
+      const interactScreen = document.getElementById("interactScreen");
+      const susModeScreen = document.getElementById("susModeScreen");
+
+      const pinPanel = document.getElementById("pinPanel");
+      const pinInputs = Array.from(document.querySelectorAll(".pin-input"));
+      const lockError = document.getElementById("lockError");
+
+      const cardChar1 = document.getElementById("cardChar1");
+      const btnSusSettings = document.getElementById("btnSusSettings");
+
+      const sceneMediaWrap = document.getElementById("sceneMediaWrap");
+      const sceneImg = document.getElementById("sceneImg");
+      const sceneVideo = document.getElementById("sceneVideo");
+      const sceneVideoSource = sceneVideo.querySelector("source");
+      const hitboxSvg = document.getElementById("hitboxSvg");
+
+      const btnBackToSus = document.getElementById("btnBackToSus");
+      const btnToggleVideo = document.getElementById("btnToggleVideo");
+      const btnToggleMute = document.getElementById("btnToggleMute");
+      const btnToggleUI = document.getElementById("btnToggleUI");
+      const btnOpenSusMode = document.getElementById("btnOpenSusMode");
+      const uiCtrls = Array.from(document.querySelectorAll(".ui-ctrl"));
+
+      const hintToast = document.getElementById("hintToast");
+      const touchSubtitle = document.getElementById("touchSubtitle");
+
+      const btnSusModeBackChar = document.getElementById("btnSusModeBackChar");
+      const btnSusModeBackHome = document.getElementById("btnSusModeBackHome");
+
+      // ==================== 狀態變數（只留在記憶體） ====================
+      let isMuted = false;
+      let isUiHidden = false;
+      let isVideoPlaying = false;
+      let hintTimer = null;
+      let subtitleTimer = null;
+
+      if (DEBUG_HITBOX) {
+        hitboxSvg.classList.add("debug-hitboxes");
+      }
+
+      // ==================== 畫面切換 ====================
+      function showScreen(target) {
+        [lockScreen, suspiciousScreen, interactScreen, susModeScreen].forEach(el => {
+          el.classList.toggle("active", el === target);
+        });
+      }
+
+      // ==================== 缺圖防呆顯示 ====================
+      function bindImageFallback(imgEl, onMissing) {
+        function handleMiss() {
+          imgEl.style.display = "none";
+          if (imgEl.nextElementSibling && imgEl.nextElementSibling.classList.contains("media-fallback")) {
+            imgEl.nextElementSibling.style.display = "flex";
+          }
+          if (onMissing) onMissing();
+        }
+        imgEl.addEventListener("error", handleMiss);
+        if (imgEl.complete && imgEl.naturalWidth === 0) {
+          handleMiss();
+        }
+      }
+
+      bindImageFallback(document.getElementById("butterImg"));
+      bindImageFallback(document.getElementById("char1CardImg"));
+      bindImageFallback(sceneImg, () => {
+        sceneMediaWrap.classList.add("is-missing");
+      });
+
+      // ==================== 授權碼驗證 ====================
+      function checkPin() {
+        const entered = pinInputs.map(input => input.value).join("");
+        if (entered.length < 4) return;
+
+        if (entered === AUTH_CODE) {
+          lockError.classList.remove("is-show");
+          pinInputs.forEach(input => {
+            input.value = "";
+            input.blur();
+          });
+          showScreen(suspiciousScreen);
+        } else {
+          lockError.classList.add("is-show");
+          pinPanel.classList.remove("is-error");
+          void pinPanel.offsetWidth; // 重新觸發震動動畫
+          pinPanel.classList.add("is-error");
+          pinInputs.forEach(input => { input.value = ""; });
+          pinInputs[0].focus();
+        }
+      }
+
+      pinInputs.forEach((input, idx) => {
+        input.addEventListener("input", () => {
+          const digit = input.value.replace(/\D/g, "").slice(0, 1);
+          input.value = digit;
+          lockError.classList.remove("is-show");
+          if (digit && idx < pinInputs.length - 1) {
+            pinInputs[idx + 1].focus();
+          }
+          checkPin();
+        });
+
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Backspace" && !input.value && idx > 0) {
+            pinInputs[idx - 1].value = "";
+            pinInputs[idx - 1].focus();
+          }
+        });
+
+        input.addEventListener("paste", (e) => {
+          const pasted = (e.clipboardData || window.clipboardData).getData("text").replace(/\D/g, "").slice(0, 4);
+          if (!pasted) return;
+          e.preventDefault();
+          pasted.split("").forEach((ch, i) => {
+            if (pinInputs[i]) pinInputs[i].value = ch;
+          });
+          const focusIndex = Math.min(pasted.length, pinInputs.length - 1);
+          pinInputs[focusIndex].focus();
+          checkPin();
+        });
+      });
+
+      pinInputs[0].focus();
+
+      // ==================== SUSPICIOUS 主頁 ====================
+      function openCharacter1() {
+        stopVideoMode();
+        showScreen(interactScreen);
+        showHint("可觸摸會有反應", 1500);
+      }
+
+      cardChar1.addEventListener("click", openCharacter1);
+      cardChar1.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openCharacter1();
+        }
+      });
+
+      // 設定按鈕目前預留（可按但不觸發動作）
+      btnSusSettings.addEventListener("click", () => {});
+
+      // ==================== 提示詞與 3 秒字幕 ====================
+      function showHint(text, durationMs) {
+        clearTimeout(hintTimer);
+        hintToast.textContent = text;
+        hintToast.classList.add("is-show");
+        hintTimer = setTimeout(() => {
+          hintToast.classList.remove("is-show");
+        }, durationMs);
+      }
+
+      const reactionOverlay = document.getElementById("reactionOverlay");
+
+      function showTouchSubtitle(zoneKey) {
+        clearTimeout(subtitleTimer);
+        touchSubtitle.textContent = HITBOX_SUBTITLES[zoneKey] || "(J6)";
+        touchSubtitle.classList.add("is-show");
+
+        const overlaySrc = HITBOX_OVERLAYS[zoneKey];
+        if (overlaySrc) {
+          reactionOverlay.src = overlaySrc;
+          reactionOverlay.classList.add("is-show");
+        } else {
+          reactionOverlay.classList.remove("is-show");
+        }
+
+        subtitleTimer = setTimeout(() => {
+          touchSubtitle.classList.remove("is-show");
+          reactionOverlay.classList.remove("is-show");
+        }, 2000);
+      }
+
+function spawnHeart(x, y) {
+        const heart = document.createElement("span");
+        heart.className = "floating-heart";
+        heart.textContent = "❤️";
+        heart.style.left = `${x}px`;
+        heart.style.top = `${y}px`;
+        const drift = (Math.random() * 44 - 22).toFixed(1);
+        heart.style.setProperty("--drift", `${drift}px`);
+        document.body.appendChild(heart);
+        heart.addEventListener("animationend", () => heart.remove());
+      }
+
+      hitboxSvg.querySelectorAll(".hitbox-zone").forEach(zone => {
+        zone.addEventListener("click", (e) => {
+          if (isVideoPlaying) return;
+          showTouchSubtitle(zone.dataset.zone);
+          spawnHeart(e.clientX, e.clientY);
+        });
+      });
+
+      // ==================== 按鈕透明度（禁音 70% / 隱藏UI 10%） ====================
+      function applyUiOpacity() {
+        if (isUiHidden) {
+          uiCtrls.forEach(btn => { btn.style.opacity = "0.1"; });
+        } else {
+          uiCtrls.forEach(btn => { btn.style.opacity = "1"; });
+          if (isMuted) {
+            btnToggleMute.style.opacity = "0.7";
+          }
+        }
+      }
+
+      btnToggleMute.addEventListener("click", () => {
+        isMuted = !isMuted;
+        sceneVideo.muted = isMuted;
+        applyUiOpacity();
+      });
+
+      btnToggleUI.addEventListener("click", () => {
+        isUiHidden = !isUiHidden;
+        applyUiOpacity();
+      });
+
+      // ==================== 影片播放 / 切回圖片 ====================
+      function stopVideoMode() {
+        isVideoPlaying = false;
+        sceneVideo.pause();
+        try { sceneVideo.currentTime = 0; } catch (_) {}
+        sceneVideo.style.display = "none";
+
+        const imgFailed = sceneMediaWrap.classList.contains("is-missing");
+        if (imgFailed) {
+          sceneImg.style.display = "none";
+          document.getElementById("sceneFallback").style.display = "flex";
+        } else {
+          sceneImg.style.display = "block";
+        }
+
+        hitboxSvg.style.pointerEvents = "auto";
+        btnToggleVideo.textContent = "影片播放";
+        btnToggleVideo.classList.remove("is-active-video");
+      }
+
+      function startVideoMode() {
+        isVideoPlaying = true;
+        sceneImg.style.display = "none";
+        document.getElementById("sceneFallback").style.display = "none";
+        sceneVideo.style.display = "block";
+        sceneVideo.muted = isMuted;
+        hitboxSvg.style.pointerEvents = "none";
+        btnToggleVideo.textContent = "返回圖片";
+        btnToggleVideo.classList.add("is-active-video");
+
+        const playPromise = sceneVideo.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(() => {
+            stopVideoMode();
+            showHint("找不到或無法播放 ./char1_video.mp4", 2000);
+          });
+        }
+      }
+
+      sceneVideoSource.addEventListener("error", () => {
+        if (isVideoPlaying) {
+          stopVideoMode();
+          showHint("找不到 ./char1_video.mp4", 2000);
+        }
+      });
+
+      sceneVideo.addEventListener("ended", stopVideoMode);
+
+      btnToggleVideo.addEventListener("click", () => {
+        if (isVideoPlaying) {
+          stopVideoMode();
+        } else {
+          startVideoMode();
+        }
+      });
+
+      // ==================== 返回與 SUS模式 切換 ====================
+      btnBackToSus.addEventListener("click", () => {
+        stopVideoMode();
+        clearTimeout(subtitleTimer);
+        touchSubtitle.classList.remove("is-show");
+        showScreen(suspiciousScreen);
+      });
+
+      btnOpenSusMode.addEventListener("click", () => {
+        if (isVideoPlaying) sceneVideo.pause();
+        showScreen(susModeScreen);
+      });
+
+      btnSusModeBackChar.addEventListener("click", () => {
+        showScreen(interactScreen);
+      });
+
+      btnSusModeBackHome.addEventListener("click", () => {
+        stopVideoMode();
+        clearTimeout(subtitleTimer);
+        touchSubtitle.classList.remove("is-show");
+        showScreen(suspiciousScreen);
+      });
+    })();
+  </script>
+</body>
+</html>

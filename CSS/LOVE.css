@@ -1,0 +1,44 @@
+/* 點擊後冒出的愛心特效 */
+    .floating-heart {
+      position: fixed;
+      z-index: 40;
+      font-size: 1.6rem;
+      line-height: 1;
+      pointer-events: none;
+      user-select: none;
+      transform: translate(-50%, -50%) scale(0.6);
+      animation: heartFloatUp 0.9s ease-out forwards;
+      filter: drop-shadow(0 2px 6px rgba(239, 105, 168, 0.45));
+    }
+
+    @keyframes heartFloatUp {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(0.6);
+      }
+      25% {
+        opacity: 1;
+        transform: translate(calc(-50% + var(--drift, 0px) * 0.3), -95%) scale(1.25);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(calc(-50% + var(--drift, 0px)), -220%) scale(1.05);
+      }
+    }
+/* 觸碰後疊在人物上方的表情／姿勢圖層 */
+.reaction-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;   /* 關鍵：不擋住底下的觸碰熱區 */
+  user-select: none;
+  z-index: 4;             /* 在主圖上方、SVG 熱區(5)下方 */
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.reaction-overlay.is-show {
+  opacity: 1;
+}

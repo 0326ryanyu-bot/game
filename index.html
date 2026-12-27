@@ -1,0 +1,2936 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>自訂視覺小說互動編輯器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* =====================================================================
+           全域基礎與自訂樣式（嚴格封裝於 <style> 內）
+        ===================================================================== */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+            background-color: #111618;
+            color: #111827;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        input, textarea, select {
+            user-select: text;
+        }
+
+        /* 捲軸美化 */
+        .nice-scroll::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .nice-scroll::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.08);
+            border-radius: 999px;
+        }
+        .nice-scroll::-webkit-scrollbar-thumb {
+            background: rgba(62, 99, 59, 0.55);
+            border-radius: 999px;
+        }
+        .nice-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(62, 99, 59, 0.8);
+        }
+
+        /* 遊戲主舞台 */
+        .game-stage {
+            position: relative;
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #1e293b;
+            cursor: pointer;
+        }
+        .stage-bg-layer {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            z-index: 1;
+        }
+        .stage-bg-img {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform-origin: center center;
+            transition: opacity 0.35s ease;
+        }
+
+        /* 主畫面雙角色立繪站位（比例 600x810，延伸至對話框後方，左右兩框於 50% 中線貼齊） */
+        .character-stage-slot {
+            position: absolute;
+            bottom: 0;
+            height: 86%;
+            aspect-ratio: 600 / 810;
+            max-width: 50%;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            overflow: hidden;
+            transition: opacity 0.25s ease;
+        }
+        .character-slot-left {
+            right: 50%;
+            left: auto;
+        }
+        .character-slot-right {
+            left: 50%;
+            right: auto;
+        }
+        .character-stage-slot.is-speaking {
+            z-index: 12;
+        }
+        .sprite-crop-box {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .sprite-crop-img {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            max-width: none;
+            max-height: none;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            transform-origin: center center;
+            pointer-events: none;
+        }
+
+        @media (max-width: 640px) and (orientation: portrait) {
+            .character-stage-slot {
+                height: 54%;
+                max-width: 50%;
+                bottom: 20%;
+            }
+        }
+
+        /* 跳下一段文字時的角色上下移動（微跳）動畫 */
+        @keyframes charHop {
+            0%   { transform: translateY(0); }
+            30%  { transform: translateY(-18px); }
+            62%  { transform: translateY(4px); }
+            82%  { transform: translateY(-5px); }
+            100% { transform: translateY(0); }
+        }
+        .char-hop {
+            animation: charHop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* 主畫面頂部磨砂膠囊按鈕 */
+        .hud-pill-btn {
+            background: rgba(255, 255, 255, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            color: #111827;
+            border: 2px solid rgba(255, 255, 255, 0.92);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+            font-weight: 800;
+            border-radius: 9999px;
+            padding: 6px 16px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: transform 0.12s ease, background-color 0.15s ease;
+            white-space: nowrap;
+        }
+        .hud-pill-btn:hover {
+            background: rgba(255, 255, 255, 0.92);
+        }
+        .hud-pill-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* 底部對話框（永遠保持在角色前方 z-index >= 20） */
+        .dialogue-box {
+            background: linear-gradient(180deg, rgba(226, 232, 230, 0.80) 0%, rgba(196, 204, 202, 0.84) 100%);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.72);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+            border-radius: 20px;
+        }
+
+        @keyframes bounceArrow {
+            0%, 100% { transform: translateY(0); opacity: 0.85; }
+            50%      { transform: translateY(5px); opacity: 1; }
+        }
+        .next-arrow {
+            animation: bounceArrow 1.1s infinite ease-in-out;
+        }
+
+        /* 設定主選單與子頁面鼠尾草青灰配色 */
+        .sage-panel {
+            background-color: #94b2b3;
+            border: 3px solid #dbe7e7;
+            box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+        }
+        .sage-btn {
+            background-color: #cbd5d5;
+            color: #111827;
+            border: 4px solid #ecf2f2;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.14);
+            cursor: pointer;
+            transition: transform 0.1s ease, background-color 0.15s ease, filter 0.12s ease;
+        }
+        .sage-btn:hover {
+            background-color: #dde5e5;
+        }
+        .sage-btn:active {
+            transform: scale(0.96);
+            filter: brightness(0.96);
+        }
+
+        /* 卡片疊放區（右側疊放，往左攤開，重疊處附陰影） */
+        .deck-viewport {
+            position: relative;
+            width: 100%;
+            min-height: 290px;
+            overflow: hidden;
+            touch-action: pan-y;
+            cursor: grab;
+            padding: 12px 16px;
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 16px;
+            border: 2px dashed rgba(255, 255, 255, 0.45);
+        }
+        .deck-viewport:active {
+            cursor: grabbing;
+        }
+        .deck-card {
+            position: absolute;
+            top: 50%;
+            border-radius: 16px;
+            border: 4px solid #f4eaf8;
+            background: #ffffff;
+            overflow: hidden;
+            box-shadow: -10px 8px 22px rgba(0, 0, 0, 0.24);
+            transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+        }
+        .deck-card:hover {
+            box-shadow: -14px 12px 28px rgba(0, 0, 0, 0.32);
+        }
+
+        /* 劇情編輯與跳轉卡片樣式 */
+        .story-dark-select {
+            background-color: #2b241f;
+            color: #ffffff;
+            border: 2.5px solid #f4eaf8;
+            border-radius: 10px;
+            font-weight: 700;
+            outline: none;
+            cursor: pointer;
+        }
+        .story-dark-select:hover {
+            background-color: #3d332c;
+        }
+        .story-grey-input {
+            background-color: #b8bcbc;
+            color: #111827;
+            border: none;
+            border-radius: 9999px;
+            outline: none;
+            transition: background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .story-grey-input::placeholder {
+            color: #374151;
+        }
+        .story-grey-input:focus {
+            background-color: #c8cdcd;
+            box-shadow: 0 0 0 3px rgba(62, 99, 59, 0.45);
+        }
+        .jump-card {
+            cursor: pointer;
+            transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .jump-card:hover {
+            transform: translateY(-2px);
+            border-color: #3e633b;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+        }
+        .jump-card.is-current {
+            border-color: #3e633b;
+            background-color: #f0fdf4;
+        }
+
+        /* 三層角色外觀／音效浮動選單 */
+        .cascade-panel-l1 {
+            background-color: #080808;
+            border: 2px solid rgba(255, 255, 255, 0.92);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+            min-width: 148px;
+            max-width: 210px;
+            max-height: 62dvh;
+            overflow-y: auto;
+        }
+        .cascade-item-l1 {
+            color: #ffffff;
+            padding: 9px 14px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            border-bottom: 2px solid #ffffff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            transition: background-color 0.12s ease;
+        }
+        .cascade-item-l1:last-child {
+            border-bottom: none;
+        }
+        .cascade-item-l1:hover,
+        .cascade-item-l1.is-active {
+            background-color: #2b2623;
+        }
+        .cascade-panel-l2 {
+            background-color: #080808;
+            border: 2px solid rgba(255, 255, 255, 0.92);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+            min-width: 112px;
+            max-width: 150px;
+        }
+        .cascade-item-l2 {
+            color: #ffffff;
+            padding: 9px 14px;
+            font-size: 0.92rem;
+            font-weight: 800;
+            border-bottom: 2px solid #ffffff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            transition: background-color 0.12s ease;
+        }
+        .cascade-item-l2:last-child {
+            border-bottom: none;
+        }
+        .cascade-item-l2:hover,
+        .cascade-item-l2.is-active {
+            background-color: #1668dc;
+        }
+        .cascade-panel-l3 {
+            background-color: #2b2725;
+            border: 1.5px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+            min-width: 196px;
+            max-width: min(290px, 82vw);
+            max-height: 62dvh;
+            overflow-y: auto;
+            padding: 4px 0;
+        }
+        .cascade-item-l3 {
+            color: #f5f5f5;
+            padding: 8px 14px;
+            font-size: 0.86rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: background-color 0.1s ease;
+        }
+        .cascade-item-l3:hover,
+        .cascade-item-l3.is-selected {
+            background-color: #1668dc;
+            color: #ffffff;
+        }
+        .cascade-group-label {
+            color: #a8a29e;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 5px 14px 2px;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            margin-top: 2px;
+        }
+
+        /* 音樂音效管理頁（黑底白線框 + 白底上傳膠囊） */
+        .sound-menu-box {
+            background-color: #090909;
+            border: 2.5px solid rgba(255, 255, 255, 0.92);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+            overflow: hidden;
+        }
+        .sound-menu-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 9px 12px;
+            border-bottom: 2px solid #ffffff;
+            color: #ffffff;
+        }
+        .sound-menu-row:last-child {
+            border-bottom: none;
+        }
+        .sound-name-input {
+            background: transparent;
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 0.95rem;
+            border: none;
+            border-bottom: 1.5px dashed transparent;
+            padding: 2px 4px;
+            min-width: 72px;
+            flex: 1;
+            outline: none;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .sound-name-input:hover {
+            border-bottom-color: rgba(255, 255, 255, 0.45);
+        }
+        .sound-name-input:focus {
+            background-color: rgba(255, 255, 255, 0.12);
+            border-bottom-color: #38bdf8;
+            border-radius: 4px;
+        }
+        .sound-upload-pill {
+            background-color: #ffffff;
+            color: #111618;
+            font-size: 0.78rem;
+            font-weight: 800;
+            padding: 4px 12px;
+            border-radius: 8px;
+            white-space: nowrap;
+            cursor: pointer;
+            border: none;
+            transition: transform 0.1s ease, background-color 0.12s ease;
+        }
+        .sound-upload-pill:hover {
+            background-color: #e4eef2;
+        }
+        .sound-upload-pill:active {
+            transform: scale(0.95);
+        }
+        .sound-mode-pill {
+            background-color: #ffffff;
+            color: #141717;
+            border: 4px solid #f4eaf8;
+            border-radius: 9999px;
+            font-weight: 900;
+            padding: 6px 18px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+            cursor: pointer;
+            transition: transform 0.1s ease, background-color 0.15s ease, color 0.15s ease;
+        }
+        .sound-mode-pill.is-active {
+            background-color: #2b241f;
+            color: #ffffff;
+        }
+
+        /* 1.5 秒提示詞氣泡淡入淡出 */
+        .toast-banner {
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+        .toast-hidden {
+            opacity: 0;
+            transform: translate(-50%, -10px);
+            pointer-events: none;
+        }
+        .toast-visible {
+            opacity: 1;
+            transform: translate(-50%, 0);
+            pointer-events: none;
+        }
+
+        /* 裁切視窗 */
+        .crop-frame {
+            position: relative;
+            overflow: hidden;
+            background-color: #e5e7eb;
+            background-image:
+                linear-gradient(45deg, #d1d5db 25%, transparent 25%),
+                linear-gradient(-45deg, #d1d5db 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #d1d5db 75%),
+                linear-gradient(-45deg, transparent 75%, #d1d5db 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            border: 4px solid #f4eaf8;
+            border-radius: 16px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+            touch-action: none;
+        }
+        .crop-frame.is-editing {
+            cursor: grab;
+            border-color: #ef4444;
+        }
+        .crop-frame.is-editing:active {
+            cursor: grabbing;
+        }
+        .crop-guide-grid {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(239, 68, 68, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(239, 68, 68, 0.35) 1px, transparent 1px);
+            background-size: 33.333% 33.333%;
+        }
+    </style>
+</head>
+<body>
+    <!-- 隱藏共用檔案上傳輸入 -->
+    <input id="globalImageInput" type="file" accept="image/png,image/gif,image/jpeg,image/webp" class="hidden">
+    <input id="globalAudioInput" type="file" accept="audio/*" class="hidden">
+
+    <!-- 1.5 秒提示詞氣泡容器 -->
+    <div id="timedTipBanner" class="toast-banner toast-hidden fixed left-1/2 top-5 z-[120] px-5 py-2 rounded-full bg-sky-600/95 text-white font-bold text-sm sm:text-base shadow-xl border-2 border-sky-200 whitespace-nowrap"></div>
+
+    <!-- ============================================================
+         1. 主遊戲舞台
+    ============================================================ -->
+    <div id="gameStage" class="game-stage">
+        <!-- 背景圖層 -->
+        <div class="stage-bg-layer">
+            <img id="stageBgImg" class="stage-bg-img" alt="場景背景" src="">
+        </div>
+
+        <!-- 左側角色立繪站位 (600x810，右邊緣貼齊 50% 中線) -->
+        <div id="stageCharLeft" class="character-stage-slot character-slot-left" style="opacity:0;">
+            <div class="sprite-crop-box">
+                <img id="stageCharLeftImg" class="sprite-crop-img" alt="左側角色" src="">
+            </div>
+        </div>
+
+        <!-- 右側角色立繪站位 (600x810，左邊緣貼齊 50% 中線) -->
+        <div id="stageCharRight" class="character-stage-slot character-slot-right" style="opacity:0;">
+            <div class="sprite-crop-box">
+                <img id="stageCharRightImg" class="sprite-crop-img" alt="右側角色" src="">
+            </div>
+        </div>
+
+        <!-- 左上角進度與快速靜音按鈕 -->
+        <div id="hudTopLeft" class="absolute top-3 left-3 sm:top-4 sm:left-5 z-30 flex items-center gap-1.5">
+            <div id="hudProgressPill" class="px-3 py-1 rounded-full bg-black/40 text-white/95 text-xs sm:text-sm font-bold backdrop-blur-sm pointer-events-none">
+                1 / 12
+            </div>
+            <button id="hudMuteBtn" type="button" class="px-2.5 py-1 rounded-full bg-black/40 hover:bg-black/60 text-white text-xs sm:text-sm font-bold backdrop-blur-sm transition cursor-pointer" title="開啟 / 靜音">
+                🔊
+            </button>
+        </div>
+
+        <!-- 右上角 3 顆主按鈕：劇情跳轉 | 設定 | UI關閉 -->
+        <div id="hudTopRight" class="absolute top-3 right-3 sm:top-4 sm:right-5 z-30 flex items-center gap-2">
+            <button id="btnOpenJump" type="button" class="hud-pill-btn text-xs sm:text-sm px-3 sm:px-4 py-1.5">劇情跳轉</button>
+            <button id="btnOpenSettings" type="button" class="hud-pill-btn text-xs sm:text-sm px-3 sm:px-4 py-1.5">設定</button>
+            <button id="btnHideUI" type="button" class="hud-pill-btn text-xs sm:text-sm px-3 sm:px-4 py-1.5">UI關閉</button>
+        </div>
+
+        <!-- 隱藏 UI 後顯示之低調恢復提示 -->
+        <div id="hudRestoreHint" class="hidden absolute bottom-3 right-4 z-30 px-3 py-1 rounded-full bg-black/45 text-white/85 text-xs font-medium pointer-events-none backdrop-blur-sm">
+            點擊畫面恢復介面
+        </div>
+
+        <!-- 底部對話框（z-index: 25 確保永遠在立繪前方） -->
+        <div id="hudDialogueWrap" class="absolute bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 w-[94%] max-w-[960px] z-[25]">
+            <div class="dialogue-box px-5 sm:px-8 py-4 sm:py-5 min-h-[116px] sm:min-h-[136px] flex flex-col justify-between relative">
+                <div id="stageSpeakerName" class="text-zinc-950 font-black italic text-lg sm:text-2xl tracking-wide mb-1 drop-shadow-sm">
+                    玩家(主)
+                </div>
+                <div id="stageDialogueText" class="text-zinc-900 font-semibold text-base sm:text-xl leading-relaxed pr-7 min-h-[2.8rem]">
+                    我進來了這個網頁
+                </div>
+                <div id="stageNextArrow" class="next-arrow absolute bottom-3 right-4 text-zinc-900/80 text-lg font-black pointer-events-none">
+                    ▼
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         2. 設定主選單（編輯劇情與角色外觀）
+    ============================================================ -->
+    <div id="settingsOverlay" class="hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+        <div class="sage-panel w-full max-w-[740px] rounded-2xl p-5 sm:p-7 flex flex-col">
+            <!-- 標題列 -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-5 border-b-[3px] border-[#3e633b]">
+                <h2 class="text-zinc-950 font-black text-2xl sm:text-3xl tracking-wide">編輯劇情與角色外觀</h2>
+                <button id="btnOpenResetConfirm" type="button" class="sage-btn px-4 sm:px-5 py-1.5 rounded-full text-sm sm:text-base font-bold">
+                    恢復預設
+                </button>
+            </div>
+
+            <!-- 2x3 六格功能按鈕 -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
+                <button id="btnOpenBgEditor" type="button" class="sage-btn py-4 sm:py-5 rounded-xl text-lg sm:text-xl font-bold tracking-wide">背景</button>
+                <button id="btnOpenCharEditor" type="button" class="sage-btn py-4 sm:py-5 rounded-xl text-lg sm:text-xl font-bold tracking-wide">角色造型</button>
+                <button id="btnOpenStoryEditor" type="button" class="sage-btn py-4 sm:py-5 rounded-xl text-lg sm:text-xl font-bold tracking-wide">劇情</button>
+                <button id="btnOpenSoundEditor" type="button" class="sage-btn py-4 sm:py-5 rounded-xl text-lg sm:text-xl font-bold tracking-wide">音樂音效</button>
+                <!-- 刻意可按但無反應的預留按鈕 -->
+                <button id="btnNoopDev" type="button" class="sage-btn py-4 sm:py-5 rounded-xl text-lg sm:text-xl font-bold tracking-wide">開發中</button>
+                <!-- 等待阿公噴了按鈕：把 href 換成外部網址或 ./新頁面.html 即可跳轉 -->
+                <a id="btnGrandpaBlank" href="./grandpa.html" target="_blank" rel="noopener noreferrer" class="sage-btn py-4 sm:py-5 rounded-xl text-lg sm:text-xl font-bold tracking-wide flex items-center justify-center no-underline">SUS</a>
+            </div>
+
+            <!-- 狀態提示文字 -->
+            <div id="settingsSaveFeedback" class="text-center text-sm font-bold text-[#1f4d22] min-h-[1.25rem] mb-2"></div>
+
+            <!-- 底部：左「儲存」／右「返回」（已對調位置） -->
+            <div class="flex items-center justify-center gap-6 sm:gap-10">
+                <button id="btnSaveSettings" type="button" class="sage-btn px-8 sm:px-10 py-2 rounded-full text-base sm:text-lg font-black">
+                    儲存
+                </button>
+                <button id="btnCloseSettings" type="button" class="sage-btn px-8 sm:px-10 py-2 rounded-full text-base sm:text-lg font-black">
+                    返回
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         3. 角色造型編輯畫面（600x810 疊放滑動卡片）
+    ============================================================ -->
+    <div id="charEditorOverlay" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5">
+        <div class="sage-panel w-full max-w-[980px] rounded-2xl p-4 sm:p-6 flex flex-col max-h-[95dvh] overflow-hidden">
+            <!-- 標題列 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-[#3e633b] shrink-0">
+                <h2 class="text-zinc-950 font-black italic text-xl sm:text-2xl tracking-wide">角色造型（600×810px）</h2>
+                <button id="btnCharBack" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">← 返回設定</button>
+            </div>
+
+            <!-- 角色切換分頁列 -->
+            <div id="charTabsBar" class="flex flex-wrap items-center gap-2 mb-3 shrink-0"></div>
+
+            <!-- 當前角色名稱改名 + 簡介按鈕 + 刪除 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0 bg-white/35 rounded-xl px-3.5 py-2 border border-white/60">
+                <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+                    <span class="text-xs font-bold text-zinc-800 whitespace-nowrap">角色名稱：</span>
+                    <input id="activeCharNameInput" type="text" class="bg-white/90 border-2 border-[#ecf2f2] rounded-lg px-3 py-1 font-black italic text-base sm:text-lg text-zinc-900 outline-none focus:border-[#3e633b] flex-1 max-w-[240px]" placeholder="輸入角色名稱">
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btnOpenBioModal" type="button" class="sage-btn px-4 py-1 rounded-full text-sm font-bold">簡介</button>
+                    <button id="btnDeleteActiveChar" type="button" class="hidden px-3 py-1 rounded-full bg-red-600/85 hover:bg-red-700 text-white text-xs font-bold cursor-pointer">刪除角色</button>
+                </div>
+            </div>
+
+            <!-- 疊放卡片滑動區 -->
+            <div id="charDeckViewport" class="deck-viewport flex-1 min-h-[290px]"></div>
+
+            <!-- 滑動控制列 -->
+            <div class="flex items-center justify-between gap-3 pt-3 shrink-0">
+                <button id="btnCharDeckLeft" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">◀ 往左攤開</button>
+                <span class="text-xs font-bold text-zinc-900/75 text-center">支援拖曳 / 滾輪 / 點卡片上傳或裁切 PNG / GIF</span>
+                <button id="btnCharDeckRight" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">往右收合 ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         4. 背景編輯畫面（共用疊放卡片 UI，自訂螢幕比例）
+    ============================================================ -->
+    <div id="bgEditorOverlay" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5">
+        <div class="sage-panel w-full max-w-[980px] rounded-2xl p-4 sm:p-6 flex flex-col max-h-[95dvh] overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-[#3e633b] shrink-0">
+                <h2 class="text-zinc-950 font-black italic text-xl sm:text-2xl tracking-wide">背景場景設定</h2>
+                <button id="btnBgBack" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">← 返回設定</button>
+            </div>
+
+            <!-- 疊放背景卡片滑動區 -->
+            <div id="bgDeckViewport" class="deck-viewport flex-1 min-h-[290px]"></div>
+
+            <!-- 滑動控制列 -->
+            <div class="flex items-center justify-between gap-3 pt-3 shrink-0">
+                <button id="btnBgDeckLeft" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">◀ 往左攤開</button>
+                <span class="text-xs font-bold text-zinc-900/75 text-center">點擊背景卡片即可上傳圖片或自訂裁切比例</span>
+                <button id="btnBgDeckRight" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">往右收合 ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         5. 劇情編輯畫面（鎖定 (左)/(右) + 三層選單 + BGM）
+    ============================================================ -->
+    <div id="storyEditorOverlay" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5">
+        <div class="sage-panel w-full max-w-[1040px] rounded-2xl p-4 sm:p-6 flex flex-col max-h-[95dvh] overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-[#3e633b] shrink-0">
+                <div>
+                    <h2 class="text-zinc-950 font-black italic text-xl sm:text-2xl tracking-wide">劇情編輯</h2>
+                    <p class="text-xs font-medium text-zinc-900/75">點擊 (左) / (右) 可展開三層選單分別設定外觀與音效，彼此不覆蓋</p>
+                </div>
+                <button id="btnStoryBack" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">← 返回設定</button>
+            </div>
+
+            <!-- 劇本卡片捲動清單 -->
+            <div id="storyRowsList" class="flex-1 overflow-y-auto nice-scroll space-y-2.5 pr-1 min-h-0"></div>
+
+            <!-- 底部新增對話 -->
+            <div class="pt-3 shrink-0">
+                <button id="btnAddStoryLine" type="button" class="w-full py-2.5 rounded-2xl bg-white hover:bg-zinc-50 border-4 border-[#f4eaf8] text-zinc-900 font-black text-sm sm:text-base shadow-sm transition cursor-pointer">
+                    新增對話+
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         6. 音樂音效管理畫面（原左下角「開發中」）
+    ============================================================ -->
+    <div id="soundEditorOverlay" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5">
+        <div class="sage-panel w-full max-w-[920px] rounded-2xl p-4 sm:p-6 flex flex-col max-h-[95dvh] overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b-2 border-[#3e633b] shrink-0">
+                <div>
+                    <h2 class="text-zinc-950 font-black italic text-xl sm:text-2xl tracking-wide">音樂與音效</h2>
+                    <p class="text-xs sm:text-sm font-medium text-zinc-900/75">上傳 MP3 / M4A / OGG / WAV，點擊名稱文字即可改名並即時連動劇情</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center gap-2 bg-white/60 border-2 border-[#ecf2f2] rounded-full px-3 py-1">
+                        <button id="soundPanelMuteBtn" type="button" class="text-sm font-bold leading-none cursor-pointer" title="靜音/開啟">🔊</button>
+                        <input id="soundVolumeSlider" type="range" min="0" max="100" value="85" class="w-20 sm:w-24 accent-[#3e633b] cursor-pointer">
+                        <span id="soundVolumeReadout" class="text-[11px] font-mono font-bold text-zinc-900 w-8 text-right">85%</span>
+                    </div>
+                    <button id="btnSoundBack" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">← 返回設定</button>
+                </div>
+            </div>
+
+            <!-- 頂部分頁切換列 -->
+            <div class="bg-[#f4d08c]/95 border-4 border-[#f4eaf8] rounded-2xl px-3.5 sm:px-5 py-3 flex flex-wrap items-center gap-2.5 sm:gap-4 mb-4 shrink-0 shadow-sm">
+                <button id="soundTabBgmBtn" type="button" class="sound-mode-pill is-active text-sm sm:text-lg">選擇背景音樂</button>
+                <button id="soundTabSfxBtn" type="button" class="sound-mode-pill text-sm sm:text-lg">選擇角色增加音效</button>
+            </div>
+
+            <!-- 主捲動區 -->
+            <div class="flex-1 overflow-y-auto nice-scroll pr-1 pb-2 min-h-0">
+                <div id="soundBgmPanel" class="max-w-[540px]">
+                    <div id="soundBgmList" class="sound-menu-box"></div>
+                </div>
+                <div id="soundSfxPanel" class="hidden grid grid-cols-1 sm:grid-cols-[210px_1fr] gap-3 sm:gap-4 items-start">
+                    <div id="soundCharGroupList" class="sound-menu-box"></div>
+                    <div id="soundCharSfxContainer" class="space-y-3"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         7. 劇情跳轉畫面（唯讀，點擊任一卡片直接跳轉）
+    ============================================================ -->
+    <div id="jumpOverlay" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5">
+        <div class="sage-panel w-full max-w-[980px] rounded-2xl p-4 sm:p-6 flex flex-col max-h-[95dvh] overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-[#3e633b] shrink-0">
+                <div>
+                    <h2 class="text-zinc-950 font-black italic text-xl sm:text-2xl tracking-wide">劇情跳轉</h2>
+                    <p class="text-xs font-medium text-zinc-900/75">點擊任意一段文本即可立即跳轉至該句並還原當下場景與角色</p>
+                </div>
+                <button id="btnJumpClose" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">關閉</button>
+            </div>
+            <div id="jumpRowsList" class="flex-1 overflow-y-auto nice-scroll space-y-2.5 pr-1 min-h-0"></div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         8. 三層角色外觀／音效浮動選單 Portal
+    ============================================================ -->
+    <div id="cascadingMenuPortal" class="hidden fixed inset-0 z-[80]">
+        <div id="cascadeLevel1" class="cascade-panel-l1 fixed"></div>
+        <div id="cascadeLevel2" class="cascade-panel-l2 fixed hidden"></div>
+        <div id="cascadeLevel3" class="cascade-panel-l3 fixed hidden"></div>
+    </div>
+
+    <!-- ============================================================
+         9. 非破壞式圖片檢視與裁切遮色片彈窗 (600x810 / 背景自訂比例)
+    ============================================================ -->
+    <div id="cropModalOverlay" class="hidden fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+        <div class="sage-panel w-full max-w-[760px] rounded-2xl p-4 sm:p-5 flex flex-col max-h-[95dvh] overflow-y-auto nice-scroll">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-3 border-b-2 border-[#3e633b]">
+                <h3 id="cropModalTitle" class="text-zinc-950 font-black text-lg sm:text-xl">檢視與裁切</h3>
+                <div class="flex items-center gap-2">
+                    <button id="btnCropToggle" type="button" class="px-4 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm font-black shadow cursor-pointer">
+                        裁切
+                    </button>
+                    <button id="btnCropClose" type="button" class="sage-btn px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold">關閉</button>
+                </div>
+            </div>
+
+            <!-- 背景專屬：名稱與比例預設 -->
+            <div id="cropBgControls" class="hidden flex flex-wrap items-center gap-2 mb-3 bg-white/40 rounded-xl px-3 py-2">
+                <span class="text-xs font-bold text-zinc-900">名稱：</span>
+                <input id="cropBgNameInput" type="text" class="bg-white rounded-lg px-2.5 py-1 text-sm font-bold border border-zinc-300 outline-none max-w-[160px]">
+                <span class="text-xs font-bold text-zinc-900 ml-1">比例：</span>
+                <select id="cropBgAspectSelect" class="bg-white rounded-lg px-2 py-1 text-xs font-bold border border-zinc-300 outline-none">
+                    <option value="16/9">16:9</option>
+                    <option value="16/10">16:10</option>
+                    <option value="4/3">4:3</option>
+                    <option value="21/9">21:9</option>
+                    <option value="1/1">1:1</option>
+                    <option value="custom">自訂</option>
+                </select>
+                <div id="cropCustomAspectWrap" class="hidden flex items-center gap-1 text-xs font-bold">
+                    <input id="cropCustomW" type="number" min="1" max="100" value="16" class="w-12 bg-white rounded px-1.5 py-0.5 border border-zinc-300 text-center">
+                    <span>:</span>
+                    <input id="cropCustomH" type="number" min="1" max="100" value="9" class="w-12 bg-white rounded px-1.5 py-0.5 border border-zinc-300 text-center">
+                </div>
+            </div>
+
+            <!-- 裁切遮色片舞台 -->
+            <div class="flex items-center justify-center w-full py-2">
+                <div id="cropFrame" class="crop-frame flex items-center justify-center" style="width: 300px; aspect-ratio: 600 / 810;">
+                    <img id="cropPreviewImg" alt="裁切預覽" src="" class="sprite-crop-img">
+                    <div id="cropGuideGrid" class="crop-guide-grid hidden"></div>
+                </div>
+            </div>
+
+            <!-- 縮放滑桿與白底透明化（角色模式） -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mt-3 bg-white/40 rounded-xl px-3.5 py-2.5">
+                <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+                    <span class="text-xs font-bold text-zinc-900 whitespace-nowrap">縮放：</span>
+                    <input id="cropZoomSlider" type="range" min="50" max="350" value="100" class="flex-1 accent-[#3e633b] cursor-pointer">
+                    <span id="cropZoomLabel" class="text-xs font-mono font-bold text-zinc-900 w-11 text-right">100%</span>
+                </div>
+                <label id="cropWhiteBgWrap" class="flex items-center gap-1.5 text-xs font-bold text-zinc-900 cursor-pointer">
+                    <input id="cropWhiteBgCheck" type="checkbox" class="accent-[#3e633b] w-4 h-4">
+                    <span>白底透明化</span>
+                </label>
+            </div>
+
+            <!-- 底部操作按鈕 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-3">
+                <div class="flex items-center gap-2">
+                    <button id="btnCropReplaceImg" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">更換圖片</button>
+                    <button id="btnCropClearImg" type="button" class="px-4 py-1.5 rounded-full bg-red-600/85 hover:bg-red-700 text-white text-xs sm:text-sm font-bold cursor-pointer">移除圖片</button>
+                </div>
+                <button id="btnCropResetTransform" type="button" class="sage-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold">重設位置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         10. 角色簡介彈窗
+    ============================================================ -->
+    <div id="bioModalOverlay" class="hidden fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="sage-panel w-full max-w-[460px] rounded-2xl p-5 flex flex-col gap-3">
+            <h3 id="bioModalTitle" class="text-zinc-950 font-black text-xl">角色簡介</h3>
+            <textarea id="bioTextarea" rows="5" class="w-full rounded-xl bg-white/95 border-2 border-[#ecf2f2] p-3 text-sm sm:text-base font-medium outline-none focus:border-[#3e633b]" placeholder="在這裡填寫角色的背景故事或個性介紹..."></textarea>
+            <div class="flex items-center justify-end gap-3">
+                <button id="btnBioClose" type="button" class="sage-btn px-6 py-1.5 rounded-full text-sm font-bold">完成</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         11. 自製確認視窗（絕不使用原生 alert / confirm）
+    ============================================================ -->
+    <div id="confirmModalOverlay" class="hidden fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="sage-panel w-full max-w-[400px] rounded-2xl p-5 flex flex-col gap-4 text-center">
+            <h3 id="confirmModalTitle" class="text-zinc-950 font-black text-xl">確認操作</h3>
+            <p id="confirmModalText" class="text-sm font-bold text-zinc-900/85">確定要恢復為預設劇情、角色外觀與聲音嗎？</p>
+            <div class="flex items-center justify-center gap-4">
+                <button id="btnConfirmYes" type="button" class="px-6 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white text-sm font-black shadow cursor-pointer">確定</button>
+                <button id="btnConfirmNo" type="button" class="sage-btn px-6 py-2 rounded-full text-sm font-black">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        'use strict';
+
+        /* =====================================================================
+           A. 內建預設向量素材（辦公室圖 / 公園圖 / HAHA(N) 黑線與紅線版）
+        ===================================================================== */
+        function svgToDataUri(svg) {
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg.trim());
+        }
+
+        const BUILTIN_ASSETS = {
+            office: svgToDataUri(`
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+                    <defs>
+                        <linearGradient id="skyOff" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#c9e4ff"/>
+                            <stop offset="100%" stop-color="#f3f8fc"/>
+                        </linearGradient>
+                        <linearGradient id="floorOff" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#cbbba0"/>
+                            <stop offset="100%" stop-color="#b4a083"/>
+                        </linearGradient>
+                    </defs>
+                    <!-- 天花板與牆面 -->
+                    <rect width="1600" height="900" fill="#e9ecee"/>
+                    <rect x="0" y="0" width="1600" height="120" fill="#9aa3a8"/>
+                    <rect x="0" y="590" width="1600" height="310" fill="url(#floorOff)"/>
+                    <!-- 大片落地窗 -->
+                    <rect x="60" y="130" width="840" height="420" fill="url(#skyOff)" stroke="#4b5563" stroke-width="14"/>
+                    <line x1="270" y1="130" x2="270" y2="550" stroke="#4b5563" stroke-width="10"/>
+                    <line x1="480" y1="130" x2="480" y2="550" stroke="#4b5563" stroke-width="10"/>
+                    <line x1="690" y1="130" x2="690" y2="550" stroke="#4b5563" stroke-width="10"/>
+                    <line x1="60" y1="350" x2="900" y2="350" stroke="#4b5563" stroke-width="8"/>
+                    <!-- 窗外遠景大樓 -->
+                    <rect x="110" y="310" width="75" height="230" fill="#d3e0ea"/>
+                    <rect x="200" y="250" width="60" height="290" fill="#c3d4e2"/>
+                    <rect x="330" y="280" width="90" height="260" fill="#d0dde8"/>
+                    <rect x="520" y="230" width="80" height="310" fill="#c2d2e0"/>
+                    <rect x="740" y="290" width="95" height="250" fill="#d4e1eb"/>
+                    <!-- 玻璃會議室 -->
+                    <rect x="960" y="210" width="580" height="380" fill="#dfe9ec" stroke="#374151" stroke-width="10"/>
+                    <line x1="1150" y1="210" x2="1150" y2="590" stroke="#374151" stroke-width="6"/>
+                    <line x1="1350" y1="210" x2="1350" y2="590" stroke="#374151" stroke-width="6"/>
+                    <rect x="1030" y="450" width="380" height="22" rx="6" fill="#c7a074"/>
+                    <rect x="1080" y="472" width="16" height="100" fill="#4b5563"/>
+                    <rect x="1340" y="472" width="16" height="100" fill="#4b5563"/>
+                    <!-- 遠景辦公人員剪影（背景的人也是背景） -->
+                    <circle cx="670" cy="420" r="24" fill="#6b4f3a"/>
+                    <path d="M635 450 Q670 438 705 450 L712 520 L628 520 Z" fill="#e5d6c5"/>
+                    <!-- 辦公桌與螢幕 -->
+                    <rect x="260" y="545" width="460" height="28" rx="6" fill="#d6b48c" stroke="#8a6b49" stroke-width="3"/>
+                    <rect x="290" y="573" width="18" height="130" fill="#64748b"/>
+                    <rect x="670" y="573" width="18" height="130" fill="#64748b"/>
+                    <rect x="350" y="465" width="110" height="70" rx="5" fill="#1f2937"/>
+                    <rect x="398" y="535" width="14" height="14" fill="#374151"/>
+                    <rect x="520" y="470" width="100" height="65" rx="5" fill="#334155"/>
+                    <!-- 右側前排辦公桌 -->
+                    <rect x="1120" y="595" width="480" height="32" rx="6" fill="#d8b58a" stroke="#8a6b49" stroke-width="3"/>
+                    <rect x="1160" y="627" width="22" height="190" fill="#475569"/>
+                    <rect x="1330" y="490" width="170" height="100" rx="8" fill="#111827"/>
+                    <!-- 左側盆栽 -->
+                    <rect x="40" y="540" width="84" height="110" rx="10" fill="#cbd5e1"/>
+                    <ellipse cx="82" cy="495" rx="55" ry="65" fill="#5e8c52"/>
+                    <ellipse cx="52" cy="465" rx="35" ry="48" fill="#70a361"/>
+                    <ellipse cx="115" cy="472" rx="32" ry="44" fill="#4e7a43"/>
+                    <!-- 吸頂燈 -->
+                    <rect x="240" y="46" width="220" height="14" rx="7" fill="#fefce8"/>
+                    <rect x="680" y="46" width="220" height="14" rx="7" fill="#fefce8"/>
+                    <rect x="1120" y="46" width="220" height="14" rx="7" fill="#fefce8"/>
+                </svg>
+            `),
+            park: svgToDataUri(`
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+                    <defs>
+                        <linearGradient id="skyPark" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#3b82f6"/>
+                            <stop offset="65%" stop-color="#8ac4ff"/>
+                            <stop offset="100%" stop-color="#d7ecff"/>
+                        </linearGradient>
+                        <linearGradient id="grassPark" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#7ec850"/>
+                            <stop offset="45%" stop-color="#69b53d"/>
+                            <stop offset="100%" stop-color="#4e8f2a"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="1600" height="440" fill="url(#skyPark)"/>
+                    <!-- 雲朵 -->
+                    <g fill="#ffffff" opacity="0.88">
+                        <ellipse cx="260" cy="150" rx="95" ry="30"/>
+                        <ellipse cx="305" cy="132" rx="60" ry="26"/>
+                        <ellipse cx="1120" cy="120" rx="115" ry="34"/>
+                        <ellipse cx="1180" cy="100" rx="65" ry="28"/>
+                        <ellipse cx="780" cy="195" rx="75" ry="22"/>
+                    </g>
+                    <!-- 遠山與草地 -->
+                    <path d="M0 430 Q380 390 800 420 Q1250 385 1600 420 L1600 900 L0 900 Z" fill="url(#grassPark)"/>
+                    <!-- 樹林輪廓 -->
+                    <g fill="#3f7332">
+                        <circle cx="80" cy="360" r="105"/>
+                        <circle cx="195" cy="385" r="78"/>
+                        <circle cx="320" cy="405" r="56"/>
+                        <circle cx="520" cy="410" r="46"/>
+                        <circle cx="670" cy="412" r="40"/>
+                        <circle cx="960" cy="410" r="42"/>
+                        <circle cx="1150" cy="398" r="58"/>
+                        <circle cx="1310" cy="378" r="88"/>
+                        <circle cx="1475" cy="350" r="118"/>
+                    </g>
+                    <g fill="#538f3f">
+                        <circle cx="110" cy="340" r="72"/>
+                        <circle cx="1445" cy="325" r="82"/>
+                        <circle cx="1335" cy="365" r="58"/>
+                    </g>
+                    <!-- 陽光草坡亮帶 -->
+                    <ellipse cx="820" cy="640" rx="780" ry="110" fill="#8ad45b" opacity="0.28"/>
+                </svg>
+            `),
+            haha_normal: svgToDataUri(`
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 810">
+                    <g stroke="#111111" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+                        <!-- 頭頂光環/帽子 -->
+                        <ellipse cx="300" cy="245" rx="132" ry="44" fill="#ffffff"/>
+                        <!-- 頭部 -->
+                        <circle cx="300" cy="340" r="78" fill="#ffffff"/>
+                        <!-- 眼睛與 V 嘴 -->
+                        <circle cx="272" cy="326" r="6" fill="#111111" stroke="none"/>
+                        <circle cx="328" cy="326" r="6" fill="#111111" stroke="none"/>
+                        <path d="M292 332 L300 374 L310 330" fill="none" stroke-width="12"/>
+                        <!-- 身體 -->
+                        <ellipse cx="300" cy="495" rx="68" ry="86" fill="#ffffff"/>
+                        <!-- 手臂 -->
+                        <path d="M236 440 Q192 490 218 548 Q232 558 242 536 Q240 490 248 468" fill="#ffffff"/>
+                        <path d="M364 440 Q408 490 382 548 Q368 558 358 536 Q360 490 352 468" fill="#ffffff"/>
+                        <!-- 雙腳 -->
+                        <ellipse cx="266" cy="625" rx="34" ry="52" transform="rotate(14 266 625)" fill="#ffffff"/>
+                        <ellipse cx="334" cy="625" rx="34" ry="52" transform="rotate(-14 334 625)" fill="#ffffff"/>
+                    </g>
+                </svg>
+            `),
+            haha_red: svgToDataUri(`
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 810">
+                    <g stroke="#dc2626" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+                        <!-- 頭頂光環/帽子 -->
+                        <ellipse cx="300" cy="245" rx="132" ry="44" fill="#fff5f5"/>
+                        <!-- 頭部 -->
+                        <circle cx="300" cy="340" r="78" fill="#fff5f5"/>
+                        <!-- 眼睛與 V 嘴 -->
+                        <circle cx="272" cy="326" r="6" fill="#dc2626" stroke="none"/>
+                        <circle cx="328" cy="326" r="6" fill="#dc2626" stroke="none"/>
+                        <path d="M292 332 L300 374 L310 330" fill="none" stroke-width="12"/>
+                        <!-- 身體 -->
+                        <ellipse cx="300" cy="495" rx="68" ry="86" fill="#fff5f5"/>
+                        <!-- 手臂 -->
+                        <path d="M236 440 Q192 490 218 548 Q232 558 242 536 Q240 490 248 468" fill="#fff5f5"/>
+                        <path d="M364 440 Q408 490 382 548 Q368 558 358 536 Q360 490 352 468" fill="#fff5f5"/>
+                        <!-- 雙腳 -->
+                        <ellipse cx="266" cy="625" rx="34" ry="52" transform="rotate(14 266 625)" fill="#fff5f5"/>
+                        <ellipse cx="334" cy="625" rx="34" ry="52" transform="rotate(-14 334 625)" fill="#fff5f5"/>
+                    </g>
+                </svg>
+            `)
+        };
+
+        /* =====================================================================
+           B. 預設資料結構與相容升級 (normalizeGameData)
+        ===================================================================== */
+        function uid(prefix) {
+            return `${prefix}_${Math.random().toString(36).slice(2, 8)}_${Date.now().toString(36)}`;
+        }
+        function deepClone(obj) {
+            return JSON.parse(JSON.stringify(obj));
+        }
+        function createEmptySkin(label) {
+            return {
+                id: uid('skin'),
+                label: String(label),
+                type: 'empty',
+                svgKey: '',
+                src: '',
+                crop: { scale: 1, x: 0, y: 0 },
+                whiteToTransparent: false
+            };
+        }
+        function createEmptySound(name, prefix) {
+            return { id: uid(prefix), name: String(name), assetId: '', fileName: '' };
+        }
+        function createDefaultSfxSet() {
+            return [
+                createEmptySound('聲音(1)', 'sfx'),
+                createEmptySound('聲音(2)', 'sfx'),
+                createEmptySound('聲音(3)', 'sfx')
+            ];
+        }
+
+        function createDefaultData() {
+            return {
+                version: 3,
+                audioSettings: { volume: 0.85, muted: false },
+                bgms: [
+                    createEmptySound('BGM(1)', 'bgm'),
+                    createEmptySound('BGM(2)', 'bgm'),
+                    createEmptySound('BGM(3)', 'bgm')
+                ],
+                characters: [
+                    {
+                        id: 'char_player',
+                        name: '玩家(主)',
+                        bio: '剛點進這個網頁的無聊玩家，準備跟著 HAHA(N) 出門去公園摸草。',
+                        isDefault: true,
+                        isPresetGroup: true,
+                        skins: [createEmptySkin('1'), createEmptySkin('2'), createEmptySkin('3')],
+                        sfx: createDefaultSfxSet()
+                    },
+                    {
+                        id: 'char_haha',
+                        name: 'HAHA(N)',
+                        bio: '頭頂飄著神秘光環的導覽員，隨時可以變換外觀！',
+                        isDefault: true,
+                        isPresetGroup: true,
+                        skins: [
+                            { id: 'h_1', label: '1', type: 'builtin_svg', svgKey: 'haha_normal', src: '', crop: { scale: 1, x: 0, y: 0 }, whiteToTransparent: false },
+                            { id: 'h_2', label: '2', type: 'builtin_svg', svgKey: 'haha_red', src: '', crop: { scale: 1, x: 0, y: 0 }, whiteToTransparent: false },
+                            createEmptySkin('3')
+                        ],
+                        sfx: createDefaultSfxSet()
+                    },
+                    {
+                        id: 'char_a',
+                        name: '角色A',
+                        bio: '點擊右上角「簡介」即可填寫角色介紹。',
+                        isDefault: true,
+                        isPresetGroup: false,
+                        skins: [createEmptySkin('1'), createEmptySkin('2'), createEmptySkin('3')],
+                        sfx: createDefaultSfxSet()
+                    },
+                    {
+                        id: 'char_b',
+                        name: '角色B',
+                        bio: '還沒有填寫簡介。',
+                        isDefault: true,
+                        isPresetGroup: false,
+                        skins: [createEmptySkin('1'), createEmptySkin('2'), createEmptySkin('3')],
+                        sfx: createDefaultSfxSet()
+                    },
+                    {
+                        id: 'char_c',
+                        name: '角色C',
+                        bio: '還沒有填寫簡介。',
+                        isDefault: true,
+                        isPresetGroup: false,
+                        skins: [createEmptySkin('1'), createEmptySkin('2'), createEmptySkin('3')],
+                        sfx: createDefaultSfxSet()
+                    }
+                ],
+                backgrounds: [
+                    { id: 'bg_office', name: '辦公室圖', type: 'builtin_svg', svgKey: 'office', src: '', aspect: '16/9', customW: 16, customH: 9, crop: { scale: 1, x: 0, y: 0 } },
+                    { id: 'bg_park', name: '公園圖', type: 'builtin_svg', svgKey: 'park', src: '', aspect: '16/9', customW: 16, customH: 9, crop: { scale: 1, x: 0, y: 0 } },
+                    { id: 'bg_3', name: '背景 3', type: 'empty', svgKey: '', src: '', aspect: '16/9', customW: 16, customH: 9, crop: { scale: 1, x: 0, y: 0 } }
+                ],
+                script: [
+                    { id: 'st_1',  leftCharId: '',          leftSkinId: 'hide', leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'hide', rightSfxCharId: '', rightSfxId: '', speakerMode: 'char', speakerCharId: 'char_player', bgId: 'bg_office', bgmId: 'keep', text: '我進來了這個網頁' },
+                    { id: 'st_2',  leftCharId: '',          leftSkinId: 'hide', leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'hide', rightSfxCharId: '', rightSfxId: '', speakerMode: 'char', speakerCharId: 'char_player', bgId: 'bg_office', bgmId: 'keep', text: '我就是太無聊才進來的' },
+                    { id: 'st_3',  leftCharId: '',          leftSkinId: 'hide', leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'hide', rightSfxCharId: '', rightSfxId: '', speakerMode: 'char', speakerCharId: 'char_player', bgId: 'bg_office', bgmId: 'keep', text: '這裡感覺是辦公室，而且背景的人也是背景' },
+                    { id: 'st_4',  leftCharId: 'char_haha', leftSkinId: 'h_1',  leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'hide', rightSfxCharId: '', rightSfxId: '', speakerMode: 'left', speakerCharId: 'char_haha',   bgId: 'bg_office', bgmId: 'keep', text: '恭喜你進來這個非常好遊戲' },
+                    { id: 'st_5',  leftCharId: 'char_haha', leftSkinId: 'h_1',  leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'hide', rightSfxCharId: '', rightSfxId: '', speakerMode: 'left', speakerCharId: 'char_haha',   bgId: 'bg_office', bgmId: 'keep', text: '你可以等我把話說完或是按下右上改寫劇情' },
+                    { id: 'st_6',  leftCharId: 'char_haha', leftSkinId: 'h_1',  leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'hide', rightSfxCharId: '', rightSfxId: '', speakerMode: 'left', speakerCharId: 'char_haha',   bgId: 'bg_office', bgmId: 'keep', text: '你是不是太久沒出門摸草' },
+                    { id: 'st_7',  leftCharId: 'char_haha', leftSkinId: 'h_1',  leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'hide', rightSfxCharId: '', rightSfxId: '', speakerMode: 'left', speakerCharId: 'char_haha',   bgId: 'bg_office', bgmId: 'keep', text: '來我帶你出門摸草' },
+                    { id: 'st_8',  leftCharId: '',          leftSkinId: 'keep', leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'keep', rightSfxCharId: '', rightSfxId: '', speakerMode: 'char', speakerCharId: 'char_player', bgId: 'bg_park',   bgmId: 'keep', text: '我是來玩嘎拉給母的' },
+                    { id: 'st_9',  leftCharId: 'char_haha', leftSkinId: 'h_1',  leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'keep', rightSfxCharId: '', rightSfxId: '', speakerMode: 'left', speakerCharId: 'char_haha',   bgId: 'bg_park',   bgmId: 'keep', text: '想看我變換外觀嗎？' },
+                    { id: 'st_10', leftCharId: 'char_haha', leftSkinId: 'h_2',  leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'keep', rightSfxCharId: '', rightSfxId: '', speakerMode: 'left', speakerCharId: 'char_haha',   bgId: 'bg_park',   bgmId: 'keep', text: '這樣好看嗎？', showSwitchTip: true },
+                    { id: 'st_11', leftCharId: 'char_haha', leftSkinId: 'h_2',  leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'keep', rightSfxCharId: '', rightSfxId: '', speakerMode: 'left', speakerCharId: 'char_haha',   bgId: 'bg_park',   bgmId: 'keep', text: '你現在可以去右上編輯你的劇情，只要你有創意' },
+                    { id: 'st_12', leftCharId: 'char_haha', leftSkinId: 'h_2',  leftSfxCharId: '', leftSfxId: '', rightCharId: '', rightSkinId: 'keep', rightSfxCharId: '', rightSfxId: '', speakerMode: 'left', speakerCharId: 'char_haha',   bgId: 'bg_park',   bgmId: 'keep', text: '本遊戲由AI生成' }
+                ]
+            };
+        }
+
+        function normalizeGameData(raw) {
+            if (!raw || !Array.isArray(raw.characters) || !Array.isArray(raw.backgrounds) || !Array.isArray(raw.script)) {
+                return createDefaultData();
+            }
+            if (!raw.audioSettings || typeof raw.audioSettings !== 'object') {
+                raw.audioSettings = { volume: 0.85, muted: false };
+            }
+            if (!Array.isArray(raw.bgms) || raw.bgms.length === 0) {
+                raw.bgms = [
+                    createEmptySound('BGM(1)', 'bgm'),
+                    createEmptySound('BGM(2)', 'bgm'),
+                    createEmptySound('BGM(3)', 'bgm')
+                ];
+            }
+            raw.characters.forEach(c => {
+                if (typeof c.isPresetGroup !== 'boolean') {
+                    c.isPresetGroup = (c.id === 'char_player' || c.id === 'char_haha');
+                }
+                if (!Array.isArray(c.sfx) || c.sfx.length === 0) {
+                    c.sfx = createDefaultSfxSet();
+                }
+                if (!Array.isArray(c.skins) || c.skins.length === 0) {
+                    c.skins = [createEmptySkin('1'), createEmptySkin('2'), createEmptySkin('3')];
+                }
+            });
+            raw.script = raw.script.map(line => {
+                const oldCharId = line.charId || '';
+                const oldSkinId = line.skinId || 'keep';
+                return {
+                    id: line.id || uid('st'),
+                    leftCharId: line.leftCharId !== undefined ? line.leftCharId : (oldSkinId === 'hide' ? '' : oldCharId),
+                    leftSkinId: line.leftSkinId !== undefined ? line.leftSkinId : oldSkinId,
+                    leftSfxCharId: line.leftSfxCharId || '',
+                    leftSfxId: line.leftSfxId || '',
+                    rightCharId: line.rightCharId || '',
+                    rightSkinId: line.rightSkinId !== undefined ? line.rightSkinId : 'keep',
+                    rightSfxCharId: line.rightSfxCharId || '',
+                    rightSfxId: line.rightSfxId || '',
+                    speakerMode: line.speakerMode || ((oldSkinId === 'hide' || oldSkinId === 'keep') ? 'char' : 'left'),
+                    speakerCharId: line.speakerCharId || oldCharId || (raw.characters[0]?.id || 'char_player'),
+                    bgId: line.bgId || 'keep',
+                    bgmId: line.bgmId || 'keep',
+                    text: typeof line.text === 'string' ? line.text : '',
+                    showSwitchTip: !!line.showSwitchTip
+                };
+            });
+            raw.version = 3;
+            return raw;
+        }
+
+        /* =====================================================================
+           C. 本地永久儲存層 (IndexedDB — 設定 JSON + 獨立音檔 Blob)
+        ===================================================================== */
+        const DB_NAME = 'CustomVNStudioDB_v1';
+        const DB_VERSION = 2;
+        const STORE_NAME = 'app_state';
+        const AUDIO_STORE_NAME = 'audio_blobs';
+        const STATE_KEY = 'main';
+
+        const pendingBlobs = new Map();
+        const savedBlobIds = new Set();
+        const objectUrlCache = new Map();
+
+        function openStateDB() {
+            return new Promise((resolve, reject) => {
+                if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+                const req = indexedDB.open(DB_NAME, DB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+                    if (!db.objectStoreNames.contains(AUDIO_STORE_NAME)) db.createObjectStore(AUDIO_STORE_NAME);
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function loadPersistedState() {
+            try {
+                const db = await openStateDB();
+                const keys = await new Promise((res) => {
+                    const tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
+                    const r = tx.objectStore(AUDIO_STORE_NAME).getAllKeys();
+                    r.onsuccess = () => res(r.result || []);
+                    r.onerror = () => res([]);
+                });
+                keys.forEach(k => savedBlobIds.add(k));
+                return await new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_NAME, 'readonly');
+                    const r = tx.objectStore(STORE_NAME).get(STATE_KEY);
+                    r.onsuccess = () => resolve(r.result || null);
+                    r.onerror = () => reject(r.error);
+                });
+            } catch (_) {
+                return null;
+            }
+        }
+
+        async function persistState(dataObj) {
+            try {
+                const db = await openStateDB();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    const r = tx.objectStore(STORE_NAME).put(dataObj, STATE_KEY);
+                    r.onsuccess = () => resolve();
+                    r.onerror = () => reject(r.error);
+                });
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function saveAudioBlob(assetId, blob) {
+            const db = await openStateDB();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(AUDIO_STORE_NAME, 'readwrite');
+                const r = tx.objectStore(AUDIO_STORE_NAME).put(blob, assetId);
+                r.onsuccess = () => resolve();
+                r.onerror = () => reject(r.error);
+            });
+            savedBlobIds.add(assetId);
+        }
+
+        async function loadAudioBlob(assetId) {
+            try {
+                const db = await openStateDB();
+                return await new Promise((resolve) => {
+                    const tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
+                    const r = tx.objectStore(AUDIO_STORE_NAME).get(assetId);
+                    r.onsuccess = () => resolve(r.result || null);
+                    r.onerror = () => resolve(null);
+                });
+            } catch (_) {
+                return null;
+            }
+        }
+
+        async function commitDraftAudioBlobs(finalData) {
+            const needed = new Set();
+            (finalData.bgms || []).forEach(b => { if (b.assetId) needed.add(b.assetId); });
+            (finalData.characters || []).forEach(c => {
+                (c.sfx || []).forEach(s => { if (s.assetId) needed.add(s.assetId); });
+            });
+            for (const id of needed) {
+                if (pendingBlobs.has(id) && !savedBlobIds.has(id)) {
+                    try { await saveAudioBlob(id, pendingBlobs.get(id)); } catch (_) {}
+                }
+            }
+            try {
+                const db = await openStateDB();
+                const existing = await new Promise((res) => {
+                    const tx = db.transaction(AUDIO_STORE_NAME, 'readonly');
+                    const r = tx.objectStore(AUDIO_STORE_NAME).getAllKeys();
+                    r.onsuccess = () => res(r.result || []);
+                    r.onerror = () => res([]);
+                });
+                for (const k of existing) {
+                    if (!needed.has(k)) {
+                        await new Promise((res) => {
+                            const tx = db.transaction(AUDIO_STORE_NAME, 'readwrite');
+                            const r = tx.objectStore(AUDIO_STORE_NAME).delete(k);
+                            r.onsuccess = () => res();
+                            r.onerror = () => res();
+                        });
+                        savedBlobIds.delete(k);
+                        if (objectUrlCache.has(k)) {
+                            URL.revokeObjectURL(objectUrlCache.get(k));
+                            objectUrlCache.delete(k);
+                        }
+                    }
+                }
+            } catch (_) {}
+        }
+
+        async function purgeAllAudioBlobs() {
+            try {
+                const db = await openStateDB();
+                await new Promise((res) => {
+                    const tx = db.transaction(AUDIO_STORE_NAME, 'readwrite');
+                    const r = tx.objectStore(AUDIO_STORE_NAME).clear();
+                    r.onsuccess = () => res();
+                    r.onerror = () => res();
+                });
+            } catch (_) {}
+            objectUrlCache.forEach(url => URL.revokeObjectURL(url));
+            objectUrlCache.clear();
+            pendingBlobs.clear();
+            savedBlobIds.clear();
+        }
+
+        async function getAudioPlayUrl(assetId) {
+            if (!assetId) return '';
+            if (objectUrlCache.has(assetId)) return objectUrlCache.get(assetId);
+            let blob = pendingBlobs.get(assetId) || await loadAudioBlob(assetId);
+            if (!blob) return '';
+            const url = URL.createObjectURL(blob);
+            objectUrlCache.set(assetId, url);
+            return url;
+        }
+
+        /* =====================================================================
+           D. 全域狀態與 DOM 參照
+        ===================================================================== */
+        let savedData = createDefaultData();
+        let draftData = null;
+
+        let currentLineIdx = 0;
+        let currentVisibleBg = null;
+        let currentLeftState = null;
+        let currentRightState = null;
+        let isTyping = false;
+        let typingTimer = null;
+        let fullLineText = '';
+        let isHudHidden = false;
+        let tipTimer = null;
+
+        let activeCharId = 'char_haha';
+        let activeSoundTab = 'bgm';
+        let activeSoundGroupKey = 'group_preset';
+        let pendingImageTarget = null;
+        let pendingAudioTarget = null;
+        let cascadeCtx = null;
+
+        // 卡片疊放狀態（spread: 0 為疊在右側，1 為完全往左攤開）
+        const deckState = {
+            char: { spread: 0.72, dragging: false, startX: 0, startSpread: 0.72 },
+            bg:   { spread: 0.72, dragging: false, startX: 0, startSpread: 0.72 }
+        };
+
+        // 裁切彈窗狀態
+        let cropCtx = null; // { kind: 'char'|'bg', charId?, itemId, isEditing, scale, x, y, dragging, startX, startY, origX, origY }
+
+        // 音訊播放器
+        const bgmPlayer = new Audio();
+        bgmPlayer.loop = true;
+        const sfxLeftPlayer = new Audio();
+        const sfxRightPlayer = new Audio();
+        const previewPlayer = new Audio();
+        let currentBgmAssetId = '';
+        let previewingKey = '';
+        let masterVolume = 0.85;
+        let isMuted = false;
+
+        previewPlayer.addEventListener('ended', () => {
+            previewingKey = '';
+            if (!document.getElementById('soundEditorOverlay').classList.contains('hidden')) {
+                renderSoundEditor();
+            }
+        });
+
+        /* =====================================================================
+           E. 工具函式
+        ===================================================================== */
+        function $(id) {
+            return document.getElementById(id);
+        }
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+        function getImageSrc(obj) {
+            if (!obj || obj.type === 'empty') return '';
+            if (obj.type === 'builtin_svg') return BUILTIN_ASSETS[obj.svgKey] || '';
+            return obj.src || '';
+        }
+        function findCharById(data, id) {
+            return (data.characters || []).find(c => c.id === id) || null;
+        }
+        function findBgById(data, id) {
+            return (data.backgrounds || []).find(b => b.id === id) || null;
+        }
+        function findBgmById(data, id) {
+            return (data.bgms || []).find(b => b.id === id) || null;
+        }
+        function findCharSfxById(data, charId, sfxId) {
+            const c = findCharById(data, charId);
+            if (!c || !Array.isArray(c.sfx)) return null;
+            return c.sfx.find(s => s.id === sfxId) || null;
+        }
+        function showTimedTip(text) {
+            const el = $('timedTipBanner');
+            clearTimeout(tipTimer);
+            el.textContent = text;
+            el.classList.remove('toast-hidden');
+            el.classList.add('toast-visible');
+            tipTimer = setTimeout(() => {
+                el.classList.remove('toast-visible');
+                el.classList.add('toast-hidden');
+            }, 1500);
+        }
+        function hasPointerHover() {
+            return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+        }
+        function applyCropTransform(imgEl, crop) {
+            const c = crop || { scale: 1, x: 0, y: 0 };
+            imgEl.style.transform = `translate(calc(-50% + ${c.x || 0}%), calc(-50% + ${c.y || 0}%)) scale(${c.scale || 1})`;
+        }
+
+        /* =====================================================================
+           F. 音訊控制
+        ===================================================================== */
+        function applyMasterVolume() {
+            const v = isMuted ? 0 : masterVolume;
+            bgmPlayer.volume = v;
+            sfxLeftPlayer.volume = v;
+            sfxRightPlayer.volume = v;
+            previewPlayer.volume = v;
+            const icon = (isMuted || masterVolume === 0) ? '🔇' : (masterVolume < 0.45 ? '🔉' : '🔊');
+            $('hudMuteBtn').textContent = icon;
+            $('soundPanelMuteBtn').textContent = icon;
+            $('soundVolumeSlider').value = Math.round(masterVolume * 100);
+            $('soundVolumeReadout').textContent = `${Math.round(masterVolume * 100)}%`;
+        }
+        async function toggleMute() {
+            isMuted = !isMuted;
+            applyMasterVolume();
+            savedData.audioSettings = { volume: masterVolume, muted: isMuted };
+            if (draftData) draftData.audioSettings = { volume: masterVolume, muted: isMuted };
+            await persistState(savedData);
+        }
+        function stopAllSfx() {
+            sfxLeftPlayer.pause(); sfxLeftPlayer.currentTime = 0;
+            sfxRightPlayer.pause(); sfxRightPlayer.currentTime = 0;
+        }
+        function stopPreview() {
+            previewPlayer.pause(); previewPlayer.currentTime = 0;
+            previewingKey = '';
+        }
+        async function playBgmById(bgmId, forceRestart = false) {
+            if (!bgmId || bgmId === 'keep') return;
+            if (bgmId === 'stop') {
+                bgmPlayer.pause(); bgmPlayer.currentTime = 0;
+                currentBgmAssetId = '';
+                return;
+            }
+            const b = findBgmById(savedData, bgmId);
+            if (!b || !b.assetId) return;
+            if (!forceRestart && currentBgmAssetId === b.assetId && !bgmPlayer.paused) return;
+            const url = await getAudioPlayUrl(b.assetId);
+            if (!url) return;
+            if (currentBgmAssetId !== b.assetId || forceRestart) {
+                bgmPlayer.src = url;
+                bgmPlayer.currentTime = 0;
+                currentBgmAssetId = b.assetId;
+            }
+            applyMasterVolume();
+            bgmPlayer.play().catch(() => {});
+        }
+        async function playSfxSlot(player, charId, sfxId) {
+            player.pause(); player.currentTime = 0;
+            if (!charId || !sfxId) return;
+            const s = findCharSfxById(savedData, charId, sfxId);
+            if (!s || !s.assetId) return;
+            const url = await getAudioPlayUrl(s.assetId);
+            if (!url) return;
+            player.src = url;
+            applyMasterVolume();
+            player.play().catch(() => {});
+        }
+
+        /* =====================================================================
+           G. 主遊戲舞台渲染與劇情推進
+        ===================================================================== */
+        function renderStageBackground(bgObj) {
+            const img = $('stageBgImg');
+            const src = getImageSrc(bgObj);
+            if (!src) {
+                img.src = BUILTIN_ASSETS.office;
+                applyCropTransform(img, { scale: 1, x: 0, y: 0 });
+                return;
+            }
+            img.src = src;
+            applyCropTransform(img, bgObj.crop);
+        }
+
+        function renderStageSide(side, skinObj) {
+            const slot = $(side === 'left' ? 'stageCharLeft' : 'stageCharRight');
+            const img = $(side === 'left' ? 'stageCharLeftImg' : 'stageCharRightImg');
+            const src = getImageSrc(skinObj);
+            if (!src) {
+                slot.style.opacity = '0';
+                img.src = '';
+                return;
+            }
+            img.src = src;
+            applyCropTransform(img, skinObj.crop);
+            slot.style.opacity = '1';
+        }
+
+        function triggerHop(side) {
+            const slot = $(side === 'left' ? 'stageCharLeft' : 'stageCharRight');
+            slot.classList.remove('char-hop');
+            void slot.offsetWidth;
+            slot.classList.add('char-hop');
+        }
+
+        function resolveStateUpTo(targetIdx) {
+            let bgObj = null;
+            let bgmId = 'stop';
+            let leftState = null;
+            let rightState = null;
+            const list = savedData.script;
+            for (let i = 0; i < targetIdx; i++) {
+                const st = list[i];
+                if (!st) continue;
+                if (st.bgId && st.bgId !== 'keep') {
+                    const b = findBgById(savedData, st.bgId);
+                    if (b && b.type !== 'empty') bgObj = b;
+                }
+                if (st.bgmId && st.bgmId !== 'keep') bgmId = st.bgmId;
+                if (st.leftSkinId === 'hide') {
+                    leftState = null;
+                } else if (st.leftSkinId && st.leftSkinId !== 'keep') {
+                    const c = findCharById(savedData, st.leftCharId);
+                    const s = c?.skins.find(x => x.id === st.leftSkinId);
+                    leftState = (s && s.type !== 'empty') ? { charId: st.leftCharId, skinObj: s } : null;
+                }
+                if (st.rightSkinId === 'hide') {
+                    rightState = null;
+                } else if (st.rightSkinId && st.rightSkinId !== 'keep') {
+                    const c = findCharById(savedData, st.rightCharId);
+                    const s = c?.skins.find(x => x.id === st.rightSkinId);
+                    rightState = (s && s.type !== 'empty') ? { charId: st.rightCharId, skinObj: s } : null;
+                }
+            }
+            return { bgObj, bgmId, leftState, rightState };
+        }
+
+        function resolveSpeakerName(line, data, leftSt, rightSt) {
+            if (line.speakerMode === 'left') {
+                return findCharById(data, leftSt?.charId || line.leftCharId)?.name || '（左側）';
+            }
+            if (line.speakerMode === 'right') {
+                return findCharById(data, rightSt?.charId || line.rightCharId)?.name || '（右側）';
+            }
+            return findCharById(data, line.speakerCharId)?.name || '旁白';
+        }
+
+        function finishTyping() {
+            clearInterval(typingTimer);
+            isTyping = false;
+            $('stageDialogueText').textContent = fullLineText;
+            $('stageNextArrow').style.opacity = '1';
+        }
+
+        function startTyping(text) {
+            clearInterval(typingTimer);
+            fullLineText = text || '';
+            const out = $('stageDialogueText');
+            out.textContent = '';
+            $('stageNextArrow').style.opacity = '0.2';
+            if (!fullLineText) {
+                isTyping = false;
+                $('stageNextArrow').style.opacity = '1';
+                return;
+            }
+            isTyping = true;
+            let i = 0;
+            typingTimer = setInterval(() => {
+                i++;
+                out.textContent = fullLineText.slice(0, i);
+                if (i >= fullLineText.length) {
+                    finishTyping();
+                }
+            }, 26);
+        }
+
+        function showLine(index, forceRebuild = false, suppressAudio = false) {
+            const list = savedData.script;
+            if (!list || list.length === 0) {
+                $('stageSpeakerName').textContent = '（尚無劇情）';
+                $('stageDialogueText').textContent = '請點右上角「設定」→「劇情」新增對話。';
+                $('hudProgressPill').textContent = '0 / 0';
+                return;
+            }
+            const targetIdx = ((index % list.length) + list.length) % list.length;
+            const jumped = forceRebuild || targetIdx !== currentLineIdx + 1;
+            currentLineIdx = targetIdx;
+            const line = list[targetIdx];
+
+            let prevBgm = 'keep';
+            if (jumped) {
+                const snap = resolveStateUpTo(targetIdx);
+                currentVisibleBg = snap.bgObj;
+                prevBgm = snap.bgmId;
+                currentLeftState = snap.leftState;
+                currentRightState = snap.rightState;
+                renderStageBackground(currentVisibleBg);
+                renderStageSide('left', currentLeftState?.skinObj || null);
+                renderStageSide('right', currentRightState?.skinObj || null);
+            }
+
+            $('hudProgressPill').textContent = `${currentLineIdx + 1} / ${list.length}`;
+
+            if (line.bgId && line.bgId !== 'keep') {
+                const b = findBgById(savedData, line.bgId);
+                if (b && b.type !== 'empty') {
+                    currentVisibleBg = b;
+                    renderStageBackground(b);
+                }
+            }
+
+            if (line.leftSkinId === 'hide') {
+                currentLeftState = null;
+                renderStageSide('left', null);
+            } else if (line.leftSkinId && line.leftSkinId !== 'keep') {
+                const c = findCharById(savedData, line.leftCharId);
+                const s = c?.skins.find(x => x.id === line.leftSkinId);
+                currentLeftState = (s && s.type !== 'empty') ? { charId: line.leftCharId, skinObj: s } : null;
+                renderStageSide('left', currentLeftState?.skinObj || null);
+            }
+
+            if (line.rightSkinId === 'hide') {
+                currentRightState = null;
+                renderStageSide('right', null);
+            } else if (line.rightSkinId && line.rightSkinId !== 'keep') {
+                const c = findCharById(savedData, line.rightCharId);
+                const s = c?.skins.find(x => x.id === line.rightSkinId);
+                currentRightState = (s && s.type !== 'empty') ? { charId: line.rightCharId, skinObj: s } : null;
+                renderStageSide('right', currentRightState?.skinObj || null);
+            }
+
+            // 說話者層級與上下微跳動畫
+            $('stageCharLeft').classList.toggle('is-speaking', line.speakerMode === 'left');
+            $('stageCharRight').classList.toggle('is-speaking', line.speakerMode === 'right');
+            if (line.speakerMode === 'left' && currentLeftState) triggerHop('left');
+            if (line.speakerMode === 'right' && currentRightState) triggerHop('right');
+
+            $('stageSpeakerName').textContent = resolveSpeakerName(line, savedData, currentLeftState, currentRightState);
+            startTyping(line.text);
+
+            if (line.showSwitchTip) {
+                showTimedTip('隨時可切換外觀');
+            }
+
+            if (!suppressAudio) {
+                const targetBgm = (line.bgmId && line.bgmId !== 'keep') ? line.bgmId : (jumped ? prevBgm : 'keep');
+                playBgmById(targetBgm);
+                stopAllSfx();
+                if (line.leftSfxId) playSfxSlot(sfxLeftPlayer, line.leftSfxCharId, line.leftSfxId);
+                if (line.rightSfxId) playSfxSlot(sfxRightPlayer, line.rightSfxCharId, line.rightSfxId);
+            }
+        }
+
+        function toggleHudUI() {
+            isHudHidden = !isHudHidden;
+            $('hudTopRight').classList.toggle('hidden', isHudHidden);
+            $('hudTopLeft').classList.toggle('hidden', isHudHidden);
+            $('hudDialogueWrap').classList.toggle('hidden', isHudHidden);
+            $('hudRestoreHint').classList.toggle('hidden', !isHudHidden);
+        }
+
+        function handleStageClick() {
+            if (isHudHidden) {
+                toggleHudUI();
+                return;
+            }
+            if (isTyping) {
+                finishTyping();
+            } else {
+                showLine(currentLineIdx + 1, false, false);
+            }
+        }
+
+        /* =====================================================================
+           H. 疊放卡片渲染引擎（角色造型 & 背景共用）
+        ===================================================================== */
+        function layoutDeckCards(kind) {
+            const vp = $(kind === 'char' ? 'charDeckViewport' : 'bgDeckViewport');
+            const cards = Array.from(vp.querySelectorAll('.deck-card'));
+            if (cards.length === 0) return;
+
+            const vw = vp.clientWidth || 640;
+            const vh = vp.clientHeight || 290;
+            const isChar = kind === 'char';
+            const cardH = Math.min(vh - 28, isChar ? 250 : 195);
+            const cardW = isChar ? Math.round(cardH * (600 / 810)) : Math.round(cardH * (16 / 10));
+
+            const spread = deckState[kind].spread;
+            const baseRightX = Math.max(12, vw - cardW - 18);
+            const minGap = 24;
+            const fullSpan = Math.max(0, vw - cardW - 36);
+            const maxStep = cards.length > 1 ? Math.min(cardW + 18, fullSpan / (cards.length - 1)) : 0;
+            const step = minGap + (maxStep - minGap) * spread;
+
+            cards.forEach((card, i) => {
+                card.style.width = `${cardW}px`;
+                card.style.height = `${cardH}px`;
+                const x = baseRightX - (cards.length - 1 - i) * step;
+                card.style.left = `${Math.max(10, x)}px`;
+                card.style.transform = 'translateY(-50%)';
+                card.style.zIndex = String(i + 1);
+            });
+        }
+
+        function setDeckSpread(kind, val) {
+            deckState[kind].spread = Math.max(0, Math.min(1, val));
+            layoutDeckCards(kind);
+        }
+
+        function bindDeckDrag(kind) {
+            const vp = $(kind === 'char' ? 'charDeckViewport' : 'bgDeckViewport');
+            vp.addEventListener('pointerdown', (e) => {
+                if (e.target.closest('.deck-card')) return;
+                deckState[kind].dragging = true;
+                deckState[kind].startX = e.clientX;
+                deckState[kind].startSpread = deckState[kind].spread;
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!deckState[kind].dragging) return;
+                const dx = deckState[kind].startX - e.clientX;
+                setDeckSpread(kind, deckState[kind].startSpread + dx / 260);
+            });
+            window.addEventListener('pointerup', () => {
+                deckState[kind].dragging = false;
+            });
+            vp.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                setDeckSpread(kind, deckState[kind].spread + (e.deltaY > 0 ? 0.14 : -0.14));
+            }, { passive: false });
+        }
+
+        /* =====================================================================
+           I. 角色造型編輯器
+        ===================================================================== */
+        function openCharEditor() {
+            $('settingsOverlay').classList.add('hidden');
+            $('charEditorOverlay').classList.remove('hidden');
+            renderCharTabs();
+            renderActiveCharDeck();
+            requestAnimationFrame(() => layoutDeckCards('char'));
+            showTimedTip('這裡可以寫角色簡介');
+        }
+
+        function renderCharTabs() {
+            const bar = $('charTabsBar');
+            bar.innerHTML = '';
+            draftData.characters.forEach(c => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const active = c.id === activeCharId;
+                btn.className = active
+                    ? 'px-3.5 py-1 rounded-full bg-[#2b241f] text-white border-2 border-[#f4eaf8] text-xs sm:text-sm font-black shadow cursor-pointer'
+                    : 'sage-btn px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold';
+                btn.textContent = c.name || '未命名';
+                btn.addEventListener('click', () => {
+                    activeCharId = c.id;
+                    renderCharTabs();
+                    renderActiveCharDeck();
+                });
+                bar.appendChild(btn);
+            });
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'px-3.5 py-1 rounded-full bg-white hover:bg-zinc-50 border-2 border-[#f4eaf8] text-zinc-900 text-xs sm:text-sm font-black cursor-pointer';
+            addBtn.textContent = '+ 新增角色';
+            addBtn.addEventListener('click', () => {
+                const code = 65 + Math.max(0, draftData.characters.length - 2);
+                const name = code <= 90 ? `角色${String.fromCharCode(code)}` : `角色${draftData.characters.length + 1}`;
+                const newId = uid('char');
+                draftData.characters.push({
+                    id: newId, name, bio: '新角色簡介。',
+                    isDefault: false, isPresetGroup: false,
+                    skins: [createEmptySkin('1'), createEmptySkin('2'), createEmptySkin('3')],
+                    sfx: createDefaultSfxSet()
+                });
+                activeCharId = newId;
+                renderCharTabs();
+                renderActiveCharDeck();
+            });
+            bar.appendChild(addBtn);
+        }
+
+        function renderActiveCharDeck() {
+            const c = findCharById(draftData, activeCharId) || draftData.characters[0];
+            if (!c) return;
+            activeCharId = c.id;
+            $('activeCharNameInput').value = c.name || '';
+            $('btnDeleteActiveChar').classList.toggle('hidden', !!c.isDefault);
+
+            const vp = $('charDeckViewport');
+            vp.innerHTML = '';
+
+            c.skins.forEach((s, idx) => {
+                const card = document.createElement('div');
+                card.className = 'deck-card';
+                const src = getImageSrc(s);
+                const topNum = `<div class="absolute top-1.5 left-2 z-10 px-1.5 rounded bg-white/85 text-zinc-900 text-xs font-black">${idx + 1}</div>`;
+                if (src) {
+                    const imgWrap = document.createElement('div');
+                    imgWrap.className = 'relative w-full h-full bg-zinc-100';
+                    const img = document.createElement('img');
+                    img.src = src;
+                    img.className = 'sprite-crop-img';
+                    applyCropTransform(img, s.crop);
+                    imgWrap.innerHTML = topNum;
+                    imgWrap.appendChild(img);
+                    card.appendChild(imgWrap);
+                } else {
+                    card.innerHTML = `${topNum}<div class="w-full h-full flex flex-col items-center justify-center p-2 text-center bg-white">
+                        <span class="text-[#1e3a5f] font-black text-xs">上傳畫面PNG/GIF</span>
+                        <span class="text-amber-500 font-bold text-[10px] mt-1">600x810px</span>
+                    </div>`;
+                }
+                card.addEventListener('click', () => {
+                    if (s.type === 'empty') {
+                        triggerImageUpload({ kind: 'char', charId: c.id, itemId: s.id });
+                    } else {
+                        openCropModal('char', c.id, s.id, false);
+                    }
+                });
+                vp.appendChild(card);
+            });
+
+            // 添加新皮膚 +
+            const addCard = document.createElement('div');
+            addCard.className = 'deck-card items-center justify-center text-center bg-[#dde8e8]';
+            addCard.innerHTML = `<span class="text-zinc-900 font-black text-xs">添加新皮膚</span><span class="text-3xl font-black text-[#416475] mt-1">+</span>`;
+            addCard.addEventListener('click', () => {
+                c.skins.push(createEmptySkin(c.skins.length + 1));
+                renderActiveCharDeck();
+            });
+            vp.appendChild(addCard);
+
+            layoutDeckCards('char');
+        }
+
+        /* =====================================================================
+           J. 背景場景編輯器
+        ===================================================================== */
+        function openBgEditor() {
+            $('settingsOverlay').classList.add('hidden');
+            $('bgEditorOverlay').classList.remove('hidden');
+            renderBgDeck();
+            requestAnimationFrame(() => layoutDeckCards('bg'));
+        }
+
+        function renderBgDeck() {
+            const vp = $('bgDeckViewport');
+            vp.innerHTML = '';
+
+            draftData.backgrounds.forEach((b) => {
+                const card = document.createElement('div');
+                card.className = 'deck-card';
+                const src = getImageSrc(b);
+                const label = `<div class="absolute bottom-1.5 left-2 right-2 z-10 px-2 py-0.5 rounded bg-black/55 text-white text-xs font-bold truncate">${escapeHtml(b.name || '背景')}</div>`;
+                if (src) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'relative w-full h-full bg-zinc-200';
+                    const img = document.createElement('img');
+                    img.src = src;
+                    img.className = 'stage-bg-img';
+                    applyCropTransform(img, b.crop);
+                    wrap.appendChild(img);
+                    wrap.insertAdjacentHTML('beforeend', label);
+                    card.appendChild(wrap);
+                } else {
+                    card.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center p-2 text-center bg-white">
+                        <span class="text-[#1e3a5f] font-black text-xs">上傳背景圖片</span>
+                        <span class="text-amber-500 font-bold text-[10px] mt-1">可自訂比例</span>
+                    </div>${label}`;
+                }
+                card.addEventListener('click', () => {
+                    if (b.type === 'empty') {
+                        triggerImageUpload({ kind: 'bg', itemId: b.id });
+                    } else {
+                        openCropModal('bg', '', b.id, false);
+                    }
+                });
+                vp.appendChild(card);
+            });
+
+            const addCard = document.createElement('div');
+            addCard.className = 'deck-card items-center justify-center text-center bg-[#dde8e8]';
+            addCard.innerHTML = `<span class="text-zinc-900 font-black text-xs">新增背景</span><span class="text-3xl font-black text-[#416475] mt-1">+</span>`;
+            addCard.addEventListener('click', () => {
+                const n = draftData.backgrounds.length + 1;
+                draftData.backgrounds.push({
+                    id: uid('bg'), name: `背景 ${n}`, type: 'empty', svgKey: '', src: '',
+                    aspect: '16/9', customW: 16, customH: 9, crop: { scale: 1, x: 0, y: 0 }
+                });
+                renderBgDeck();
+            });
+            vp.appendChild(addCard);
+
+            layoutDeckCards('bg');
+        }
+
+        /* =====================================================================
+           K. 圖片上傳與非破壞性裁切遮色片彈窗
+        ===================================================================== */
+        function triggerImageUpload(target) {
+            pendingImageTarget = target;
+            const input = $('globalImageInput');
+            input.value = '';
+            input.click();
+        }
+
+        $('globalImageInput').addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file || !pendingImageTarget || !draftData) return;
+            const target = pendingImageTarget;
+            pendingImageTarget = null;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const dataUrl = reader.result;
+                if (target.kind === 'char') {
+                    const c = findCharById(draftData, target.charId);
+                    const s = c?.skins.find(x => x.id === target.itemId);
+                    if (s) {
+                        s.type = 'upload';
+                        s.src = dataUrl;
+                        s.svgKey = '';
+                        s.crop = { scale: 1, x: 0, y: 0 };
+                        s.whiteToTransparent = false;
+                        renderActiveCharDeck();
+                        openCropModal('char', c.id, s.id, true);
+                    }
+                } else {
+                    const b = findBgById(draftData, target.itemId);
+                    if (b) {
+                        b.type = 'upload';
+                        b.src = dataUrl;
+                        b.svgKey = '';
+                        b.crop = { scale: 1, x: 0, y: 0 };
+                        renderBgDeck();
+                        openCropModal('bg', '', b.id, true);
+                    }
+                }
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function applyWhiteBgRemoval(src, cb) {
+            const img = new Image();
+            img.onload = () => {
+                try {
+                    const cv = document.createElement('canvas');
+                    cv.width = img.naturalWidth || 600;
+                    cv.height = img.naturalHeight || 810;
+                    const ctx = cv.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    const id = ctx.getImageData(0, 0, cv.width, cv.height);
+                    const d = id.data;
+                    for (let i = 0; i < d.length; i += 4) {
+                        if (d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235) {
+                            d[i + 3] = 0;
+                        }
+                    }
+                    ctx.putImageData(id, 0, 0);
+                    cb(cv.toDataURL('image/png'));
+                } catch (_) {
+                    cb(src);
+                }
+            };
+            img.src = src;
+        }
+
+        function getCropTargetObj() {
+            if (!cropCtx || !draftData) return null;
+            if (cropCtx.kind === 'char') {
+                return findCharById(draftData, cropCtx.charId)?.skins.find(s => s.id === cropCtx.itemId) || null;
+            }
+            return findBgById(draftData, cropCtx.itemId);
+        }
+
+        function updateCropFrameAspect() {
+            const frame = $('cropFrame');
+            if (!cropCtx || cropCtx.kind === 'char') {
+                frame.style.aspectRatio = '600 / 810';
+                frame.style.width = 'min(300px, 72vw)';
+                return;
+            }
+            const b = getCropTargetObj();
+            const asp = b?.aspect === 'custom'
+                ? `${Math.max(1, Number(b.customW) || 16)} / ${Math.max(1, Number(b.customH) || 9)}`
+                : (b?.aspect || '16/9');
+            frame.style.aspectRatio = asp;
+            frame.style.width = 'min(520px, 90vw)';
+        }
+
+        function openCropModal(kind, charId, itemId, startEditing) {
+            const target = kind === 'char'
+                ? findCharById(draftData, charId)?.skins.find(s => s.id === itemId)
+                : findBgById(draftData, itemId);
+            if (!target) return;
+
+            cropCtx = {
+                kind, charId, itemId,
+                isEditing: !!startEditing,
+                scale: target.crop?.scale || 1,
+                x: target.crop?.x || 0,
+                y: target.crop?.y || 0,
+                dragging: false, startX: 0, startY: 0, origX: 0, origY: 0
+            };
+
+            const isBg = kind === 'bg';
+            $('cropModalTitle').textContent = isBg ? '背景檢視與裁切' : '角色外觀檢視與裁切（600×810）';
+            $('cropBgControls').classList.toggle('hidden', !isBg);
+            $('cropWhiteBgWrap').classList.toggle('hidden', isBg);
+            if (isBg) {
+                $('cropBgNameInput').value = target.name || '';
+                $('cropBgAspectSelect').value = target.aspect || '16/9';
+                $('cropCustomW').value = target.customW || 16;
+                $('cropCustomH').value = target.customH || 9;
+                $('cropCustomAspectWrap').classList.toggle('hidden', target.aspect !== 'custom');
+            } else {
+                $('cropWhiteBgCheck').checked = !!target.whiteToTransparent;
+            }
+
+            $('cropPreviewImg').src = getImageSrc(target);
+            $('cropZoomSlider').value = Math.round(cropCtx.scale * 100);
+            $('cropZoomLabel').textContent = `${Math.round(cropCtx.scale * 100)}%`;
+            applyCropTransform($('cropPreviewImg'), cropCtx);
+            updateCropFrameAspect();
+            syncCropEditUI();
+            $('cropModalOverlay').classList.remove('hidden');
+        }
+
+        function syncCropEditUI() {
+            const editing = !!cropCtx?.isEditing;
+            $('btnCropToggle').textContent = editing ? '裁切完成' : '裁切';
+            $('cropFrame').classList.toggle('is-editing', editing);
+            $('cropGuideGrid').classList.toggle('hidden', !editing);
+        }
+
+        function saveCropToTarget() {
+            const obj = getCropTargetObj();
+            if (!obj || !cropCtx) return;
+            obj.crop = { scale: cropCtx.scale, x: cropCtx.x, y: cropCtx.y };
+            if (cropCtx.kind === 'char') renderActiveCharDeck();
+            else renderBgDeck();
+        }
+
+        /* =====================================================================
+           L. 音樂音效管理頁
+        ===================================================================== */
+        function getCascadeGroups() {
+            const preset = draftData.characters.filter(c => c.isPresetGroup);
+            const others = draftData.characters.filter(c => !c.isPresetGroup);
+            const groups = [];
+            if (preset.length > 0) groups.push({ key: 'group_preset', label: '預設角色', chars: preset });
+            others.forEach(c => groups.push({ key: c.id, label: c.name || '未命名', chars: [c] }));
+            return groups;
+        }
+
+        function openSoundEditor() {
+            stopAllSfx();
+            stopPreview();
+            $('settingsOverlay').classList.add('hidden');
+            $('soundEditorOverlay').classList.remove('hidden');
+            applyMasterVolume();
+            renderSoundEditor();
+            showTimedTip('點擊文字可改音效名稱');
+        }
+
+        function renderSoundEditor() {
+            const isBgm = activeSoundTab === 'bgm';
+            $('soundTabBgmBtn').classList.toggle('is-active', isBgm);
+            $('soundTabSfxBtn').classList.toggle('is-active', !isBgm);
+            $('soundBgmPanel').classList.toggle('hidden', !isBgm);
+            $('soundSfxPanel').classList.toggle('hidden', isBgm);
+            if (isBgm) renderBgmList();
+            else renderCharSfxPanel();
+        }
+
+        function buildAudioRowElement({ label, fileName, assetId, pKey, onRename, onUpload, onClear, onDelete, canDelete }) {
+            const row = document.createElement('div');
+            row.className = 'sound-menu-row';
+
+            const left = document.createElement('div');
+            left.className = 'flex flex-col flex-1 min-w-0';
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'sound-name-input';
+            input.value = label;
+            input.addEventListener('input', () => onRename(input.value));
+            left.appendChild(input);
+
+            if (assetId && fileName) {
+                const fn = document.createElement('span');
+                fn.className = 'text-[10px] text-emerald-300 px-1 truncate';
+                fn.textContent = `♪ ${fileName}`;
+                left.appendChild(fn);
+            }
+
+            const right = document.createElement('div');
+            right.className = 'flex items-center gap-1.5 shrink-0';
+
+            if (assetId) {
+                const playBtn = document.createElement('button');
+                playBtn.type = 'button';
+                const playing = previewingKey === pKey;
+                playBtn.className = `w-7 h-7 rounded-full ${playing ? 'bg-amber-400 text-black' : 'bg-white/15 hover:bg-white/25 text-white'} text-xs font-bold flex items-center justify-center cursor-pointer`;
+                playBtn.textContent = playing ? '■' : '▶';
+                playBtn.addEventListener('click', async () => {
+                    if (previewingKey === pKey) {
+                        stopPreview();
+                        renderSoundEditor();
+                        return;
+                    }
+                    bgmPlayer.pause();
+                    stopAllSfx();
+                    const url = await getAudioPlayUrl(assetId);
+                    if (!url) return;
+                    previewPlayer.src = url;
+                    previewPlayer.currentTime = 0;
+                    previewingKey = pKey;
+                    applyMasterVolume();
+                    previewPlayer.play().catch(() => { previewingKey = ''; });
+                    renderSoundEditor();
+                });
+                right.appendChild(playBtn);
+
+                const clrBtn = document.createElement('button');
+                clrBtn.type = 'button';
+                clrBtn.className = 'px-1.5 py-0.5 rounded bg-white/10 hover:bg-red-600/80 text-white text-[10px] font-bold cursor-pointer';
+                clrBtn.textContent = '清除';
+                clrBtn.addEventListener('click', onClear);
+                right.appendChild(clrBtn);
+            }
+
+            const upBtn = document.createElement('button');
+            upBtn.type = 'button';
+            upBtn.className = 'sound-upload-pill';
+            upBtn.textContent = '上傳';
+            upBtn.addEventListener('click', onUpload);
+            right.appendChild(upBtn);
+
+            if (canDelete) {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'text-white/50 hover:text-red-400 text-sm font-black px-1 cursor-pointer';
+                delBtn.textContent = '×';
+                delBtn.addEventListener('click', onDelete);
+                right.appendChild(delBtn);
+            }
+
+            row.appendChild(left);
+            row.appendChild(right);
+            return row;
+        }
+
+        function renderBgmList() {
+            const box = $('soundBgmList');
+            box.innerHTML = '';
+            const bgms = draftData.bgms || [];
+            bgms.forEach((b, i) => {
+                box.appendChild(buildAudioRowElement({
+                    label: b.name || `BGM(${i + 1})`,
+                    fileName: b.fileName,
+                    assetId: b.assetId,
+                    pKey: `bgm:${b.id}`,
+                    canDelete: bgms.length > 1,
+                    onRename: (val) => { b.name = val; },
+                    onUpload: () => triggerAudioUpload({ kind: 'bgm', id: b.id }),
+                    onClear: () => { if (previewingKey === `bgm:${b.id}`) stopPreview(); b.assetId = ''; b.fileName = ''; renderBgmList(); },
+                    onDelete: () => {
+                        if (previewingKey === `bgm:${b.id}`) stopPreview();
+                        draftData.bgms = draftData.bgms.filter(x => x.id !== b.id);
+                        draftData.script.forEach(l => { if (l.bgmId === b.id) l.bgmId = 'keep'; });
+                        renderBgmList();
+                    }
+                }));
+            });
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'w-full text-left px-3.5 py-2.5 text-white font-black text-base hover:bg-white/10 transition flex items-center gap-2 cursor-pointer';
+            addBtn.innerHTML = '<span>新增聲音</span><span class="text-xl leading-none">+</span>';
+            addBtn.addEventListener('click', () => {
+                draftData.bgms.push(createEmptySound(`BGM(${draftData.bgms.length + 1})`, 'bgm'));
+                renderBgmList();
+            });
+            box.appendChild(addBtn);
+        }
+
+        function renderCharSfxPanel() {
+            const groups = getCascadeGroups();
+            if (!groups.find(g => g.key === activeSoundGroupKey)) activeSoundGroupKey = groups[0]?.key || 'group_preset';
+            const gl = $('soundCharGroupList');
+            gl.innerHTML = '';
+            groups.forEach(g => {
+                const row = document.createElement('div');
+                row.className = `sound-menu-row cursor-pointer transition ${g.key === activeSoundGroupKey ? 'bg-[#1668dc]' : 'hover:bg-white/10'}`;
+                row.innerHTML = `<span class="font-bold text-sm truncate">${escapeHtml(g.label)}</span><span class="text-xs opacity-70">›</span>`;
+                row.addEventListener('click', () => {
+                    activeSoundGroupKey = g.key;
+                    renderCharSfxPanel();
+                });
+                gl.appendChild(row);
+            });
+
+            const container = $('soundCharSfxContainer');
+            container.innerHTML = '';
+            const activeGroup = groups.find(g => g.key === activeSoundGroupKey);
+            if (!activeGroup) return;
+
+            activeGroup.chars.forEach(c => {
+                const box = document.createElement('div');
+                box.className = 'sound-menu-box';
+                if (activeGroup.chars.length > 1) {
+                    const hdr = document.createElement('div');
+                    hdr.className = 'px-3.5 py-1.5 bg-white/15 border-b-2 border-white text-amber-200 font-black text-xs';
+                    hdr.textContent = c.name || '未命名';
+                    box.appendChild(hdr);
+                }
+                const list = c.sfx || [];
+                list.forEach((sx, si) => {
+                    box.appendChild(buildAudioRowElement({
+                        label: sx.name || `聲音(${si + 1})`,
+                        fileName: sx.fileName,
+                        assetId: sx.assetId,
+                        pKey: `sfx:${c.id}:${sx.id}`,
+                        canDelete: list.length > 1,
+                        onRename: (val) => { sx.name = val; },
+                        onUpload: () => triggerAudioUpload({ kind: 'sfx', charId: c.id, id: sx.id }),
+                        onClear: () => { if (previewingKey === `sfx:${c.id}:${sx.id}`) stopPreview(); sx.assetId = ''; sx.fileName = ''; renderCharSfxPanel(); },
+                        onDelete: () => {
+                            if (previewingKey === `sfx:${c.id}:${sx.id}`) stopPreview();
+                            c.sfx = c.sfx.filter(x => x.id !== sx.id);
+                            draftData.script.forEach(l => {
+                                if (l.leftSfxCharId === c.id && l.leftSfxId === sx.id) { l.leftSfxCharId = ''; l.leftSfxId = ''; }
+                                if (l.rightSfxCharId === c.id && l.rightSfxId === sx.id) { l.rightSfxCharId = ''; l.rightSfxId = ''; }
+                            });
+                            renderCharSfxPanel();
+                        }
+                    }));
+                });
+                const addBtn = document.createElement('button');
+                addBtn.type = 'button';
+                addBtn.className = 'w-full text-left px-3.5 py-2.5 text-white font-black text-base hover:bg-white/10 transition flex items-center gap-2 cursor-pointer';
+                addBtn.innerHTML = '<span>新增聲音</span><span class="text-xl leading-none">+</span>';
+                addBtn.addEventListener('click', () => {
+                    if (!Array.isArray(c.sfx)) c.sfx = [];
+                    c.sfx.push(createEmptySound(`聲音(${c.sfx.length + 1})`, 'sfx'));
+                    renderCharSfxPanel();
+                });
+                box.appendChild(addBtn);
+                container.appendChild(box);
+            });
+        }
+
+        function triggerAudioUpload(target) {
+            pendingAudioTarget = target;
+            const input = $('globalAudioInput');
+            input.value = '';
+            input.click();
+        }
+
+        $('globalAudioInput').addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file || !pendingAudioTarget || !draftData) return;
+            const target = pendingAudioTarget;
+            pendingAudioTarget = null;
+            const assetId = uid('aud');
+            pendingBlobs.set(assetId, file);
+            objectUrlCache.set(assetId, URL.createObjectURL(file));
+            if (target.kind === 'bgm') {
+                const b = findBgmById(draftData, target.id);
+                if (b) { b.assetId = assetId; b.fileName = file.name; }
+                renderBgmList();
+            } else {
+                const s = findCharSfxById(draftData, target.charId, target.id);
+                if (s) { s.assetId = assetId; s.fileName = file.name; }
+                renderCharSfxPanel();
+            }
+        });
+
+        /* =====================================================================
+           M. 劇情編輯與三層角色選單
+        ===================================================================== */
+        function formatSlotSummary(data, charId, skinId) {
+            if (skinId === 'hide') return '隱藏立繪';
+            if (!skinId || skinId === 'keep') return '維持上一句';
+            const c = findCharById(data, charId);
+            if (!c) return '未指定';
+            const si = c.skins.findIndex(s => s.id === skinId);
+            return si >= 0 ? `${c.name} - 外觀 ${si + 1}` : c.name;
+        }
+        function formatSfxName(data, charId, sfxId) {
+            if (!charId || !sfxId) return '';
+            return findCharSfxById(data, charId, sfxId)?.name || '音效';
+        }
+        function formatSpeakerBadge(data, line) {
+            if (line.speakerMode === 'left') return '左邊說話';
+            if (line.speakerMode === 'right') return '右邊說話';
+            return findCharById(data, line.speakerCharId)?.name || '旁白';
+        }
+
+        function openStoryEditor() {
+            $('settingsOverlay').classList.add('hidden');
+            $('storyEditorOverlay').classList.remove('hidden');
+            renderStoryEditor();
+        }
+
+        function renderStoryEditor() {
+            const container = $('storyRowsList');
+            container.innerHTML = '';
+
+            draftData.script.forEach((line, idx) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white border-4 border-[#f4eaf8] rounded-2xl p-3 sm:p-3.5 shadow-sm space-y-2.5';
+
+                const topRow = document.createElement('div');
+                topRow.className = 'flex flex-wrap items-center justify-between gap-2';
+
+                const controls = document.createElement('div');
+                controls.className = 'flex flex-wrap items-center gap-1.5 sm:gap-2 flex-1 min-w-0';
+
+                const num = document.createElement('span');
+                num.className = 'text-xs font-black text-zinc-400 w-6 shrink-0';
+                num.textContent = `#${idx + 1}`;
+                controls.appendChild(num);
+
+                // 選擇場景
+                const bgSel = document.createElement('select');
+                bgSel.className = 'story-dark-select px-2.5 py-1 text-xs sm:text-sm max-w-[140px]';
+                bgSel.innerHTML = `<option value="keep">維持背景</option>` + draftData.backgrounds.map(b =>
+                    `<option value="${b.id}" ${line.bgId === b.id ? 'selected' : ''}>${escapeHtml(b.name || '背景')}</option>`
+                ).join('');
+                bgSel.value = line.bgId || 'keep';
+                bgSel.addEventListener('change', () => { line.bgId = bgSel.value; });
+                controls.appendChild(bgSel);
+
+                // 鎖定 (左) 按鈕
+                const leftBtn = document.createElement('button');
+                leftBtn.type = 'button';
+                leftBtn.className = 'story-dark-select px-2.5 py-1 text-xs sm:text-sm inline-flex items-center gap-1 max-w-[210px]';
+                const leftSfx = formatSfxName(draftData, line.leftSfxCharId, line.leftSfxId);
+                leftBtn.innerHTML = `<span class="text-sky-300 font-black shrink-0">(左)</span><span class="truncate">${escapeHtml(formatSlotSummary(draftData, line.leftCharId, line.leftSkinId))}</span>${leftSfx ? `<span class="text-[10px] text-emerald-300 shrink-0" title="音效：${escapeHtml(leftSfx)}">🔊</span>` : ''}<span class="text-[10px] opacity-75 shrink-0">▾</span>`;
+                leftBtn.addEventListener('click', (e) => openRoleCascadeMenu(e, idx, 'left'));
+                controls.appendChild(leftBtn);
+
+                // 鎖定 (右) 按鈕
+                const rightBtn = document.createElement('button');
+                rightBtn.type = 'button';
+                rightBtn.className = 'story-dark-select px-2.5 py-1 text-xs sm:text-sm inline-flex items-center gap-1 max-w-[210px]';
+                const rightSfx = formatSfxName(draftData, line.rightSfxCharId, line.rightSfxId);
+                rightBtn.innerHTML = `<span class="text-amber-300 font-black shrink-0">(右)</span><span class="truncate">${escapeHtml(formatSlotSummary(draftData, line.rightCharId, line.rightSkinId))}</span>${rightSfx ? `<span class="text-[10px] text-emerald-300 shrink-0" title="音效：${escapeHtml(rightSfx)}">🔊</span>` : ''}<span class="text-[10px] opacity-75 shrink-0">▾</span>`;
+                rightBtn.addEventListener('click', (e) => openRoleCascadeMenu(e, idx, 'right'));
+                controls.appendChild(rightBtn);
+
+                // 說話者下拉選單
+                const spSel = document.createElement('select');
+                spSel.className = 'story-dark-select px-2.5 py-1 text-xs sm:text-sm max-w-[140px]';
+                const spVal = (line.speakerMode === 'left' || line.speakerMode === 'right') ? line.speakerMode : `char:${line.speakerCharId}`;
+                spSel.innerHTML =
+                    `<option value="left">左邊說話</option><option value="right">右邊說話</option>` +
+                    draftData.characters.map(c => `<option value="char:${c.id}">${escapeHtml(c.name || '未命名')}</option>`).join('');
+                spSel.value = spVal;
+                spSel.addEventListener('change', () => {
+                    if (spSel.value === 'left' || spSel.value === 'right') {
+                        line.speakerMode = spSel.value;
+                    } else {
+                        line.speakerMode = 'char';
+                        line.speakerCharId = spSel.value.slice(5);
+                    }
+                });
+                controls.appendChild(spSel);
+
+                // BGM 下拉選單
+                const bgmSel = document.createElement('select');
+                bgmSel.className = 'story-dark-select px-2.5 py-1 text-xs sm:text-sm max-w-[145px]';
+                bgmSel.innerHTML =
+                    `<option value="keep">(維持上一首)</option><option value="stop">(停止音樂)</option>` +
+                    (draftData.bgms || []).map(b => `<option value="${b.id}">${escapeHtml((b.name || 'BGM') + (b.assetId ? '' : '（未上傳）'))}</option>`).join('');
+                bgmSel.value = line.bgmId || 'keep';
+                bgmSel.addEventListener('change', () => { line.bgmId = bgmSel.value; });
+                controls.appendChild(bgmSel);
+
+                // 排序與刪除
+                const actions = document.createElement('div');
+                actions.className = 'flex items-center gap-1 shrink-0';
+                const upBtn = document.createElement('button');
+                upBtn.type = 'button'; upBtn.textContent = '↑';
+                upBtn.className = 'w-7 h-7 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold cursor-pointer';
+                upBtn.addEventListener('click', () => {
+                    if (idx === 0) return;
+                    [draftData.script[idx - 1], draftData.script[idx]] = [draftData.script[idx], draftData.script[idx - 1]];
+                    renderStoryEditor();
+                });
+                const dnBtn = document.createElement('button');
+                dnBtn.type = 'button'; dnBtn.textContent = '↓';
+                dnBtn.className = 'w-7 h-7 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold cursor-pointer';
+                dnBtn.addEventListener('click', () => {
+                    if (idx >= draftData.script.length - 1) return;
+                    [draftData.script[idx + 1], draftData.script[idx]] = [draftData.script[idx], draftData.script[idx + 1]];
+                    renderStoryEditor();
+                });
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button'; delBtn.textContent = '刪除';
+                delBtn.className = 'px-2 py-1 rounded-full bg-zinc-100 hover:bg-red-100 hover:text-red-600 text-zinc-500 text-xs font-bold cursor-pointer';
+                delBtn.addEventListener('click', () => {
+                    draftData.script.splice(idx, 1);
+                    renderStoryEditor();
+                });
+                actions.appendChild(upBtn); actions.appendChild(dnBtn); actions.appendChild(delBtn);
+
+                topRow.appendChild(controls);
+                topRow.appendChild(actions);
+
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'story-grey-input w-full px-4 py-2 text-sm sm:text-base font-medium';
+                input.value = line.text || '';
+                input.placeholder = '輸入對話';
+                input.addEventListener('input', () => { line.text = input.value; });
+
+                card.appendChild(topRow);
+                card.appendChild(input);
+                container.appendChild(card);
+            });
+        }
+
+        function clampPanel(panelEl, parentRect, itemRect) {
+            const m = 8;
+            const pr = panelEl.getBoundingClientRect();
+            let left = parentRect.right + 4;
+            let top = itemRect.top;
+            if (left + pr.width > window.innerWidth - m) {
+                if (parentRect.left - pr.width - 4 >= m) left = parentRect.left - pr.width - 4;
+                else {
+                    left = Math.max(m, window.innerWidth - pr.width - m);
+                    top = Math.min(window.innerHeight - pr.height - m, itemRect.bottom + 4);
+                }
+            }
+            if (top + pr.height > window.innerHeight - m) {
+                top = Math.max(m, window.innerHeight - pr.height - m);
+            }
+            panelEl.style.left = `${left}px`;
+            panelEl.style.top = `${top}px`;
+        }
+
+        function closeCascadeMenu() {
+            $('cascadingMenuPortal').classList.add('hidden');
+            $('cascadeLevel2').classList.add('hidden');
+            $('cascadeLevel3').classList.add('hidden');
+            cascadeCtx = null;
+        }
+
+        function openRoleCascadeMenu(event, lineIdx, side) {
+            event.stopPropagation();
+            const btnRect = event.currentTarget.getBoundingClientRect();
+            cascadeCtx = { lineIdx, side, activeGroupKey: null };
+
+            const portal = $('cascadingMenuPortal');
+            const l1 = $('cascadeLevel1');
+            const l2 = $('cascadeLevel2');
+            const l3 = $('cascadeLevel3');
+
+            l1.innerHTML = '';
+            l2.classList.add('hidden');
+            l3.classList.add('hidden');
+
+            getCascadeGroups().forEach(g => {
+                const item = document.createElement('div');
+                item.className = 'cascade-item-l1';
+                item.dataset.gkey = g.key;
+                item.innerHTML = `<span class="truncate">${escapeHtml(g.label)}</span><span class="text-xs opacity-60">›</span>`;
+                item.addEventListener('mouseenter', () => { if (hasPointerHover()) openCascadeL2(g.key, item); });
+                item.addEventListener('click', (e) => { e.stopPropagation(); openCascadeL2(g.key, item); });
+                l1.appendChild(item);
+            });
+
+            portal.classList.remove('hidden');
+            const m = 8;
+            let top = btnRect.bottom + 4;
+            let left = btnRect.left;
+            const r1 = l1.getBoundingClientRect();
+            if (left + r1.width > window.innerWidth - m) left = Math.max(m, window.innerWidth - r1.width - m);
+            if (top + r1.height > window.innerHeight - m) top = Math.max(m, btnRect.top - r1.height - 4);
+            l1.style.left = `${left}px`;
+            l1.style.top = `${top}px`;
+        }
+
+        function openCascadeL2(groupKey, itemEl) {
+            if (!cascadeCtx) return;
+            cascadeCtx.activeGroupKey = groupKey;
+            const l1 = $('cascadeLevel1');
+            const l2 = $('cascadeLevel2');
+            const l3 = $('cascadeLevel3');
+
+            l1.querySelectorAll('.cascade-item-l1').forEach(el => el.classList.toggle('is-active', el.dataset.gkey === groupKey));
+            l2.innerHTML = '';
+            l3.classList.add('hidden');
+
+            [['skin', '外觀'], ['sfx', '音效']].forEach(([cat, title]) => {
+                const row = document.createElement('div');
+                row.className = 'cascade-item-l2';
+                row.dataset.cat = cat;
+                row.innerHTML = `<span>${title}</span><span class="text-xs opacity-60">›</span>`;
+                row.addEventListener('mouseenter', () => { if (hasPointerHover()) openCascadeL3(cat, row); });
+                row.addEventListener('click', (e) => { e.stopPropagation(); openCascadeL3(cat, row); });
+                l2.appendChild(row);
+            });
+
+            l2.classList.remove('hidden');
+            clampPanel(l2, l1.getBoundingClientRect(), itemEl.getBoundingClientRect());
+        }
+
+        function openCascadeL3(cat, itemEl) {
+            if (!cascadeCtx || !cascadeCtx.activeGroupKey) return;
+            const l2 = $('cascadeLevel2');
+            const l3 = $('cascadeLevel3');
+            l2.querySelectorAll('.cascade-item-l2').forEach(el => el.classList.toggle('is-active', el.dataset.cat === cat));
+
+            const group = getCascadeGroups().find(g => g.key === cascadeCtx.activeGroupKey);
+            const line = draftData.script[cascadeCtx.lineIdx];
+            if (!group || !line) return;
+            const isLeft = cascadeCtx.side === 'left';
+
+            l3.innerHTML = '';
+            const addOption = (label, isSelected, onPick) => {
+                const opt = document.createElement('div');
+                opt.className = `cascade-item-l3 ${isSelected ? 'is-selected' : ''}`;
+                opt.textContent = label;
+                opt.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    onPick();
+                    closeCascadeMenu();
+                    renderStoryEditor();
+                });
+                l3.appendChild(opt);
+            };
+
+            if (cat === 'skin') {
+                const curSkin = isLeft ? line.leftSkinId : line.rightSkinId;
+                const curChar = isLeft ? line.leftCharId : line.rightCharId;
+                addOption('(維持上一句外觀)', curSkin === 'keep', () => {
+                    if (isLeft) { line.leftCharId = ''; line.leftSkinId = 'keep'; }
+                    else { line.rightCharId = ''; line.rightSkinId = 'keep'; }
+                });
+                addOption('(隱藏立繪)', curSkin === 'hide', () => {
+                    if (isLeft) { line.leftCharId = ''; line.leftSkinId = 'hide'; }
+                    else { line.rightCharId = ''; line.rightSkinId = 'hide'; }
+                });
+                group.chars.forEach(c => {
+                    if (group.chars.length > 1) {
+                        const lbl = document.createElement('div');
+                        lbl.className = 'cascade-group-label';
+                        lbl.textContent = c.name || '未命名';
+                        l3.appendChild(lbl);
+                    }
+                    c.skins.forEach((s, si) => {
+                        const tag = s.type === 'empty' ? ' (未上傳)' : '';
+                        addOption(`${c.name} - 外觀 ${si + 1}${tag}`, curChar === c.id && curSkin === s.id, () => {
+                            if (isLeft) { line.leftCharId = c.id; line.leftSkinId = s.id; }
+                            else { line.rightCharId = c.id; line.rightSkinId = s.id; }
+                        });
+                    });
+                });
+            } else {
+                const curSfxChar = isLeft ? line.leftSfxCharId : line.rightSfxCharId;
+                const curSfx = isLeft ? line.leftSfxId : line.rightSfxId;
+                addOption('(無音效)', !curSfx, () => {
+                    if (isLeft) { line.leftSfxCharId = ''; line.leftSfxId = ''; }
+                    else { line.rightSfxCharId = ''; line.rightSfxId = ''; }
+                });
+                group.chars.forEach(c => {
+                    if (group.chars.length > 1) {
+                        const lbl = document.createElement('div');
+                        lbl.className = 'cascade-group-label';
+                        lbl.textContent = c.name || '未命名';
+                        l3.appendChild(lbl);
+                    }
+                    (c.sfx || []).forEach((sx, si) => {
+                        const tag = sx.assetId ? '' : ' (未上傳)';
+                        addOption(`${sx.name || `聲音(${si + 1})`}${tag}`, curSfxChar === c.id && curSfx === sx.id, () => {
+                            if (isLeft) { line.leftSfxCharId = c.id; line.leftSfxId = sx.id; }
+                            else { line.rightSfxCharId = c.id; line.rightSfxId = sx.id; }
+                        });
+                    });
+                });
+            }
+
+            l3.classList.remove('hidden');
+            clampPanel(l3, l2.getBoundingClientRect(), itemEl.getBoundingClientRect());
+        }
+
+        /* =====================================================================
+           N. 劇情跳轉畫面（唯讀）
+        ===================================================================== */
+        function openJumpModal() {
+            const list = savedData.script || [];
+            const box = $('jumpRowsList');
+            box.innerHTML = '';
+
+            list.forEach((line, idx) => {
+                const isCur = idx === currentLineIdx;
+                const card = document.createElement('div');
+                card.className = `jump-card bg-white border-4 border-[#f4eaf8] rounded-2xl p-3 sm:p-3.5 shadow-sm space-y-2 ${isCur ? 'is-current' : ''}`;
+                const bgName = line.bgId === 'keep' ? '維持背景' : (findBgById(savedData, line.bgId)?.name || '場景');
+                const leftText = formatSlotSummary(savedData, line.leftCharId, line.leftSkinId);
+                const rightText = formatSlotSummary(savedData, line.rightCharId, line.rightSkinId);
+                const leftSfx = formatSfxName(savedData, line.leftSfxCharId, line.leftSfxId);
+                const rightSfx = formatSfxName(savedData, line.rightSfxCharId, line.rightSfxId);
+                const spText = formatSpeakerBadge(savedData, line);
+                const bgmText = (line.bgmId && line.bgmId !== 'keep')
+                    ? (line.bgmId === 'stop' ? 'BGM：停止' : (findBgmById(savedData, line.bgmId)?.name || 'BGM'))
+                    : '';
+
+                card.innerHTML = `
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-none">
+                        <span class="text-xs font-black ${isCur ? 'text-[#3e633b]' : 'text-zinc-400'} w-7">#${idx + 1}</span>
+                        <span class="story-dark-select px-2.5 py-0.5 text-xs">${escapeHtml(bgName)}</span>
+                        <span class="px-2.5 py-0.5 rounded-lg bg-[#2b241f]/90 text-white text-xs font-bold border-2 border-[#f4eaf8]">
+                            <span class="text-sky-300">(左)</span>${escapeHtml(leftText)}${leftSfx ? ` <span class="text-emerald-300">🔊${escapeHtml(leftSfx)}</span>` : ''}
+                        </span>
+                        <span class="px-2.5 py-0.5 rounded-lg bg-[#2b241f]/90 text-white text-xs font-bold border-2 border-[#f4eaf8]">
+                            <span class="text-amber-300">(右)</span>${escapeHtml(rightText)}${rightSfx ? ` <span class="text-emerald-300">🔊${escapeHtml(rightSfx)}</span>` : ''}
+                        </span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">說話：${escapeHtml(spText)}</span>
+                        ${bgmText ? `<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">🎵 ${escapeHtml(bgmText)}</span>` : ''}
+                        ${isCur ? '<span class="ml-auto px-2 py-0.5 rounded-full bg-[#3e633b] text-white text-[11px] font-bold">目前位置</span>' : ''}
+                    </div>
+                    <div class="story-grey-input w-full px-4 py-2 text-sm sm:text-base font-medium pointer-events-none">
+                        ${escapeHtml(line.text || '（空白對話）')}
+                    </div>`;
+                card.addEventListener('click', () => {
+                    $('jumpOverlay').classList.add('hidden');
+                    showLine(idx, true, false);
+                });
+                box.appendChild(card);
+            });
+
+            $('jumpOverlay').classList.remove('hidden');
+        }
+
+        /* =====================================================================
+           O. 所有事件綁定（零 inline onclick）
+        ===================================================================== */
+        function bindEvents() {
+            // 主遊戲舞台
+            $('gameStage').addEventListener('click', handleStageClick);
+            $('hudTopLeft').addEventListener('click', e => e.stopPropagation());
+            $('hudTopRight').addEventListener('click', e => e.stopPropagation());
+            $('hudMuteBtn').addEventListener('click', toggleMute);
+            $('btnHideUI').addEventListener('click', toggleHudUI);
+            $('btnOpenJump').addEventListener('click', openJumpModal);
+            $('btnJumpClose').addEventListener('click', () => $('jumpOverlay').classList.add('hidden'));
+
+            // 設定主選單
+            $('btnOpenSettings').addEventListener('click', () => {
+                clearInterval(typingTimer);
+                stopAllSfx();
+                stopPreview();
+                draftData = deepClone(savedData);
+                $('settingsSaveFeedback').textContent = '';
+                $('settingsOverlay').classList.remove('hidden');
+            });
+            $('btnCloseSettings').addEventListener('click', () => {
+                stopPreview();
+                draftData = null;
+                $('settingsOverlay').classList.add('hidden');
+                if (isTyping) finishTyping();
+            });
+            $('btnSaveSettings').addEventListener('click', async () => {
+                if (!draftData) return;
+                stopPreview();
+                draftData.audioSettings = { volume: masterVolume, muted: isMuted };
+                savedData = deepClone(draftData);
+                await commitDraftAudioBlobs(savedData);
+                const ok = await persistState(savedData);
+                $('settingsSaveFeedback').textContent = ok ? '✓ 已儲存！重新整理後資料依然保留。' : '已套用至目前畫面';
+                showLine(Math.min(currentLineIdx, Math.max(0, savedData.script.length - 1)), true, true);
+                setTimeout(() => { $('settingsSaveFeedback').textContent = ''; }, 1800);
+            });
+            $('btnNoopDev').addEventListener('click', () => {});
+
+            // 恢復預設確認視窗
+            $('btnOpenResetConfirm').addEventListener('click', () => $('confirmModalOverlay').classList.remove('hidden'));
+            $('btnConfirmNo').addEventListener('click', () => $('confirmModalOverlay').classList.add('hidden'));
+            $('btnConfirmYes').addEventListener('click', async () => {
+                $('confirmModalOverlay').classList.add('hidden');
+                stopAllSfx(); stopPreview();
+                bgmPlayer.pause(); bgmPlayer.currentTime = 0; currentBgmAssetId = '';
+                await purgeAllAudioBlobs();
+                savedData = createDefaultData();
+                draftData = deepClone(savedData);
+                masterVolume = savedData.audioSettings.volume;
+                isMuted = savedData.audioSettings.muted;
+                applyMasterVolume();
+                await persistState(savedData);
+                activeCharId = 'char_haha';
+                showLine(0, true, true);
+                $('settingsSaveFeedback').textContent = '✓ 已恢復預設設定！';
+                setTimeout(() => { $('settingsSaveFeedback').textContent = ''; }, 1800);
+            });
+
+            // 子頁面切換
+            $('btnOpenCharEditor').addEventListener('click', openCharEditor);
+            $('btnCharBack').addEventListener('click', () => { $('charEditorOverlay').classList.add('hidden'); $('settingsOverlay').classList.remove('hidden'); });
+            $('btnOpenBgEditor').addEventListener('click', openBgEditor);
+            $('btnBgBack').addEventListener('click', () => { $('bgEditorOverlay').classList.add('hidden'); $('settingsOverlay').classList.remove('hidden'); });
+            $('btnOpenStoryEditor').addEventListener('click', openStoryEditor);
+            $('btnStoryBack').addEventListener('click', () => { closeCascadeMenu(); $('storyEditorOverlay').classList.add('hidden'); $('settingsOverlay').classList.remove('hidden'); });
+            $('btnOpenSoundEditor').addEventListener('click', openSoundEditor);
+            $('btnSoundBack').addEventListener('click', () => { stopPreview(); $('soundEditorOverlay').classList.add('hidden'); $('settingsOverlay').classList.remove('hidden'); });
+
+            // 角色改名、刪除、簡介
+            $('activeCharNameInput').addEventListener('input', (e) => {
+                const c = findCharById(draftData, activeCharId);
+                if (!c) return;
+                c.name = e.target.value;
+                renderCharTabs();
+            });
+            $('btnDeleteActiveChar').addEventListener('click', () => {
+                const c = findCharById(draftData, activeCharId);
+                if (!c || c.isDefault) return;
+                draftData.characters = draftData.characters.filter(x => x.id !== activeCharId);
+                activeCharId = draftData.characters[0]?.id || 'char_haha';
+                renderCharTabs();
+                renderActiveCharDeck();
+            });
+            $('btnOpenBioModal').addEventListener('click', () => {
+                const c = findCharById(draftData, activeCharId);
+                if (!c) return;
+                $('bioModalTitle').textContent = `${c.name || '角色'} 的簡介`;
+                $('bioTextarea').value = c.bio || '';
+                $('bioModalOverlay').classList.remove('hidden');
+            });
+            $('btnBioClose').addEventListener('click', () => {
+                const c = findCharById(draftData, activeCharId);
+                if (c) c.bio = $('bioTextarea').value;
+                $('bioModalOverlay').classList.add('hidden');
+            });
+
+            // 卡片滑動按鈕與拖曳
+            bindDeckDrag('char');
+            bindDeckDrag('bg');
+            $('btnCharDeckLeft').addEventListener('click', () => setDeckSpread('char', deckState.char.spread + 0.28));
+            $('btnCharDeckRight').addEventListener('click', () => setDeckSpread('char', deckState.char.spread - 0.28));
+            $('btnBgDeckLeft').addEventListener('click', () => setDeckSpread('bg', deckState.bg.spread + 0.28));
+            $('btnBgDeckRight').addEventListener('click', () => setDeckSpread('bg', deckState.bg.spread - 0.28));
+
+            // 劇情新增與三層選單關閉
+            $('btnAddStoryLine').addEventListener('click', () => {
+                const last = draftData.script[draftData.script.length - 1];
+                draftData.script.push({
+                    id: uid('st'),
+                    leftCharId: last?.leftCharId || '', leftSkinId: 'keep', leftSfxCharId: '', leftSfxId: '',
+                    rightCharId: last?.rightCharId || '', rightSkinId: 'keep', rightSfxCharId: '', rightSfxId: '',
+                    speakerMode: last?.speakerMode || 'left',
+                    speakerCharId: last?.speakerCharId || draftData.characters[0]?.id || 'char_player',
+                    bgId: last?.bgId || 'keep', bgmId: 'keep', text: ''
+                });
+                renderStoryEditor();
+                requestAnimationFrame(() => { $('storyRowsList').scrollTop = $('storyRowsList').scrollHeight; });
+            });
+            $('cascadingMenuPortal').addEventListener('click', closeCascadeMenu);
+            $('cascadeLevel1').addEventListener('click', e => e.stopPropagation());
+            $('cascadeLevel2').addEventListener('click', e => e.stopPropagation());
+            $('cascadeLevel3').addEventListener('click', e => e.stopPropagation());
+
+            // 音樂音效
+            $('soundTabBgmBtn').addEventListener('click', () => { activeSoundTab = 'bgm'; stopPreview(); renderSoundEditor(); });
+            $('soundTabSfxBtn').addEventListener('click', () => { activeSoundTab = 'sfx'; stopPreview(); renderSoundEditor(); });
+            $('soundPanelMuteBtn').addEventListener('click', toggleMute);
+            $('soundVolumeSlider').addEventListener('input', (e) => {
+                masterVolume = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+                if (masterVolume > 0 && isMuted) isMuted = false;
+                applyMasterVolume();
+                savedData.audioSettings = { volume: masterVolume, muted: isMuted };
+            });
+
+            // 裁切彈窗
+            $('btnCropToggle').addEventListener('click', () => {
+                if (!cropCtx) return;
+                if (cropCtx.isEditing) {
+                    saveCropToTarget();
+                    cropCtx.isEditing = false;
+                } else {
+                    cropCtx.isEditing = true;
+                }
+                syncCropEditUI();
+            });
+            $('btnCropClose').addEventListener('click', () => {
+                if (cropCtx?.isEditing) saveCropToTarget();
+                cropCtx = null;
+                $('cropModalOverlay').classList.add('hidden');
+            });
+            $('btnCropResetTransform').addEventListener('click', () => {
+                if (!cropCtx) return;
+                cropCtx.scale = 1; cropCtx.x = 0; cropCtx.y = 0;
+                $('cropZoomSlider').value = '100';
+                $('cropZoomLabel').textContent = '100%';
+                applyCropTransform($('cropPreviewImg'), cropCtx);
+                saveCropToTarget();
+            });
+            $('btnCropReplaceImg').addEventListener('click', () => {
+                if (!cropCtx) return;
+                triggerImageUpload({ kind: cropCtx.kind, charId: cropCtx.charId, itemId: cropCtx.itemId });
+            });
+            $('btnCropClearImg').addEventListener('click', () => {
+                const obj = getCropTargetObj();
+                if (!obj || !cropCtx) return;
+                obj.type = 'empty'; obj.src = ''; obj.svgKey = ''; obj.crop = { scale: 1, x: 0, y: 0 };
+                if (cropCtx.kind === 'char') renderActiveCharDeck();
+                else renderBgDeck();
+                cropCtx = null;
+                $('cropModalOverlay').classList.add('hidden');
+            });
+            $('cropZoomSlider').addEventListener('input', (e) => {
+                if (!cropCtx) return;
+                cropCtx.scale = Number(e.target.value) / 100;
+                $('cropZoomLabel').textContent = `${e.target.value}%`;
+                applyCropTransform($('cropPreviewImg'), cropCtx);
+                saveCropToTarget();
+            });
+            $('cropWhiteBgCheck').addEventListener('change', (e) => {
+                const obj = getCropTargetObj();
+                if (!obj || cropCtx?.kind !== 'char') return;
+                obj.whiteToTransparent = e.target.checked;
+                if (e.target.checked && obj.src) {
+                    applyWhiteBgRemoval(obj.src, (newUrl) => {
+                        obj.src = newUrl;
+                        $('cropPreviewImg').src = newUrl;
+                        renderActiveCharDeck();
+                    });
+                }
+            });
+            $('cropBgNameInput').addEventListener('input', (e) => {
+                const obj = getCropTargetObj();
+                if (obj && cropCtx?.kind === 'bg') { obj.name = e.target.value; renderBgDeck(); }
+            });
+            $('cropBgAspectSelect').addEventListener('change', (e) => {
+                const obj = getCropTargetObj();
+                if (!obj || cropCtx?.kind !== 'bg') return;
+                obj.aspect = e.target.value;
+                $('cropCustomAspectWrap').classList.toggle('hidden', obj.aspect !== 'custom');
+                updateCropFrameAspect();
+            });
+            $('cropCustomW').addEventListener('input', (e) => {
+                const obj = getCropTargetObj();
+                if (obj) { obj.customW = Number(e.target.value) || 16; updateCropFrameAspect(); }
+            });
+            $('cropCustomH').addEventListener('input', (e) => {
+                const obj = getCropTargetObj();
+                if (obj) { obj.customH = Number(e.target.value) || 9; updateCropFrameAspect(); }
+            });
+            $('cropFrame').addEventListener('pointerdown', (e) => {
+                if (!cropCtx || !cropCtx.isEditing) return;
+                cropCtx.dragging = true;
+                cropCtx.startX = e.clientX; cropCtx.startY = e.clientY;
+                cropCtx.origX = cropCtx.x; cropCtx.origY = cropCtx.y;
+            });
+            window.addEventListener('pointermove', (e) => {
+                if (!cropCtx || !cropCtx.dragging) return;
+                const fr = $('cropFrame').getBoundingClientRect();
+                cropCtx.x = cropCtx.origX + ((e.clientX - cropCtx.startX) / (fr.width || 300)) * 100;
+                cropCtx.y = cropCtx.origY + ((e.clientY - cropCtx.startY) / (fr.height || 400)) * 100;
+                applyCropTransform($('cropPreviewImg'), cropCtx);
+            });
+            window.addEventListener('pointerup', () => {
+                if (cropCtx && cropCtx.dragging) {
+                    cropCtx.dragging = false;
+                    saveCropToTarget();
+                }
+            });
+
+            // 鍵盤操作
+            window.addEventListener('keydown', (e) => {
+                if (e.code === 'Escape' && !$('cascadingMenuPortal').classList.contains('hidden')) {
+                    closeCascadeMenu();
+                    return;
+                }
+                const anyOpen = ['settingsOverlay', 'charEditorOverlay', 'bgEditorOverlay', 'storyEditorOverlay', 'soundEditorOverlay', 'jumpOverlay', 'cropModalOverlay', 'bioModalOverlay', 'confirmModalOverlay']
+                    .some(id => !$(id).classList.contains('hidden'));
+                if (anyOpen) return;
+                if (e.code === 'Space' || e.code === 'Enter') {
+                    e.preventDefault();
+                    handleStageClick();
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                if (!$('charEditorOverlay').classList.contains('hidden')) layoutDeckCards('char');
+                if (!$('bgEditorOverlay').classList.contains('hidden')) layoutDeckCards('bg');
+            });
+        }
+
+        /* =====================================================================
+           P. 啟動流程
+        ===================================================================== */
+        async function init() {
+            bindEvents();
+            const loaded = await loadPersistedState();
+            savedData = normalizeGameData(loaded);
+            masterVolume = typeof savedData.audioSettings?.volume === 'number' ? savedData.audioSettings.volume : 0.85;
+            isMuted = !!savedData.audioSettings?.muted;
+            applyMasterVolume();
+            showLine(0, true, true);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    })();
+    </script>
+</body>
+</html>
