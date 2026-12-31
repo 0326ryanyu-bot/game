@@ -25,20 +25,121 @@
         transform: translate(calc(-50% + var(--drift, 0px)), -220%) scale(1.05);
       }
     }
-/* 觸碰後疊在人物上方的表情／姿勢圖層 */
+/* 中間層（4 張待機底圖）與上層（28 張反應圖）共用尺寸與偏移 */
+.stage-overlay,
 .reaction-overlay {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  pointer-events: none;   /* 關鍵：不擋住底下的觸碰熱區 */
+  object-position: center;
+  transform: translateX(calc(1% - 2.5px)) scaleY(1.001);
+  pointer-events: none;
   user-select: none;
-  z-index: 4;             /* 在主圖上方、SVG 熱區(5)下方 */
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.10s ease;
 }
 
+/* 中間層（4 張待機底圖）與上層（28 張反應圖）共用 */
+.stage-overlay,
+.reaction-overlay {
+  position: absolute;
+  top: 0;
+  left: 50.6%;                 /* 用純 % 對齊底圖位置，視窗怎麼縮放都不跑掉 */
+  width: auto;
+  height: 100%;
+  transform-origin: left center;              /* 釘住左邊不動，只往右伸縮 */
+  transform: translateX(-50%) scaleX(1.006);  /* 1.015 降到 1.006，嫌太左再加到 1.008～1.01 */
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  /* 左右邊界羽化，把硬切線柔化掉（若碰到頭髮就把 3%/97% 縮成 1.5%/98.5%） */
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 90%, transparent 98%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 3%, #000 90%, transparent 98%);
+}
+
+.stage-overlay.is-show,
 .reaction-overlay.is-show {
   opacity: 1;
+}
+
+/* 左側直式三段好感度條（整條相連＋兩條橫向隔板遮住接縫） */
+.affection-bar {
+  position: absolute;
+  top: 68px;
+  left: 24px;
+  width: 22px;
+  height: 52%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background-color: #ffffff;
+  border: 3px solid #df5a78;
+  border-radius: 999px;
+  box-sizing: border-box;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+/* 兩條橫向白色粉框隔板，覆蓋在 1/3 與 2/3 接縫上方 */
+.affection-bar::before,
+.affection-bar::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: calc(100% + 14px);
+  height: 11px;
+  background-color: #ffffff;
+  border: 3px solid #df5a78;
+  border-radius: 5px;
+  z-index: 3;
+  box-sizing: border-box;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
+}
+
+.affection-bar::before {
+  top: calc(100% / 3);
+}
+
+.affection-bar::after {
+  top: calc(200% / 3);
+}
+
+.affection-seg {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.affection-seg:first-child {
+  border-radius: 999px 999px 0 0;
+}
+
+.affection-seg:last-child {
+  border-radius: 0 0 999px 999px;
+}
+
+.affection-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: linear-gradient(to top, #df5a78, #f472b6);
+  transition: height 0.2s ease;
+}
+
+/* SUS模式 未解鎖鎖定樣式 */
+.sus-mode-btn.is-locked {
+  opacity: 0.45;
+  filter: grayscale(0.35);
+}
+
+.sus-mode-btn.is-locked:hover {
+  background-color: rgba(255, 255, 255, 0.92);
 }

@@ -474,51 +474,123 @@
       transform: translateY(0);
     }
 
-    /* ========== 4. SUS模式 佔位畫面 ========== */
+    /* ========== 4. SUS模式 選擇畫面 ========== */
     #susModeScreen {
-      background-color: #4b4b4b;
+      background-color: #555555;
       align-items: center;
       justify-content: center;
       padding: 24px;
     }
 
     .sus-mode-card {
-      width: min(540px, 100%);
+      width: min(680px, 100%);
       background-color: #ffffff;
-      padding: 46px 36px 36px;
-      border-radius: 12px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+      padding: clamp(32px, 5vw, 56px) clamp(20px, 5vw, 48px) clamp(24px, 4vw, 38px);
+      border: 3px solid #df5a78;
+      border-radius: 2px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 30px;
+      gap: clamp(22px, 4vw, 32px);
       text-align: center;
     }
 
-    .sus-mode-text {
-      color: #111827;
-      font-size: clamp(1.4rem, 4vw, 2.25rem);
+    .sus-mode-choices {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(16px, 4vw, 38px);
+      align-items: start;
+    }
+
+    .sus-choice-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .sus-choice-btn {
+      width: 100%;
+      padding: 12px 10px;
+      border: 4px solid #df5a78;
+      border-radius: 0;
+      font-size: clamp(1.15rem, 3.8vw, 2.35rem);
       font-weight: 800;
-      line-height: 1.45;
+      line-height: 1.2;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, background-color 0.15s ease;
+    }
+
+    .sus-choice-btn.is-solid {
+      background-color: #df5a78;
+      color: #ffffff;
+    }
+
+    .sus-choice-btn.is-outline {
+      background-color: #ffffff;
+      color: #df5a78;
+    }
+
+    .sus-choice-btn.is-solid:hover {
+      filter: brightness(0.95);
+    }
+
+    .sus-choice-btn.is-outline:hover {
+      background-color: #fff1f5;
+    }
+
+    .sus-choice-btn:active {
+      transform: scale(0.97);
+    }
+
+    .sus-choice-stats {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: clamp(1.1rem, 2.7vw, 1.65rem);
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .stat-affection {
+      color: #e06ad8;
+    }
+
+    .stat-alert {
+      color: #2c82b8;
+    }
+
+    .sus-mode-note {
+      color: #111827;
+      font-size: clamp(1.15rem, 3vw, 1.85rem);
+      font-weight: 700;
+      line-height: 1.4;
+      margin-top: 4px;
     }
 
     .sus-mode-actions {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 12px;
+      gap: 10px;
+      margin-top: -6px;
     }
 
     .modal-btn {
-      padding: 10px 22px;
+      padding: 8px 18px;
       border-radius: 999px;
-      border: 3px solid #df5a78;
+      border: 2px solid #df5a78;
       background-color: #ffffff;
       color: #be185d;
-      font-size: 1rem;
+      font-size: 0.92rem;
       font-weight: 800;
       cursor: pointer;
-      transition: background-color 0.15s ease;
+      transition: background-color 0.15s ease, filter 0.15s ease;
     }
 
     .modal-btn.primary {
@@ -528,6 +600,29 @@
 
     .modal-btn:hover {
       filter: brightness(0.96);
+    }
+
+    .sus-mode-toast {
+      position: fixed;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px);
+      z-index: 40;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background-color: rgba(17, 24, 39, 0.88);
+      color: #ffffff;
+      font-size: 0.98rem;
+      font-weight: 700;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .sus-mode-toast.is-show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
     }
 
     /* 手機版調整 */
@@ -623,12 +718,14 @@
       <div id="sceneFallback" class="media-fallback dark">
         找不到互動主畫面圖片<br />請將 ./char1_scene.gif 放在與 grandpa.html 同一資料夾
       </div>
+      <!-- 【中間層】4 階段待機底圖（最底下 #sceneImg 維持原圖撐尺寸） -->
+      <img id="stageOverlay" class="stage-overlay" src="" alt="" />
       <!-- 【疊層圖片】去背透明 PNG（尺寸跟原圖一樣就不會歪） -->
       <img id="reactionOverlay" class="reaction-overlay" src="" alt="" />
 
       <!-- 【影片置入 4】按下「影片播放」後播放的影片：把 ./char1_video.mp4 換成你的檔名 -->
       <video id="sceneVideo" playsinline preload="metadata">
-        <source src="VID/from-PixAI-2093894580832771482-0.mp4" type="video/mp4" />
+        <source src="VID.mp4" type="video/mp4" />
       </video>
 
       <!-- 六個透明觸碰熱區（對應你的色塊圖 1~6） -->
@@ -641,19 +738,24 @@
       <!-- 4. 淺藍色胸部（底邊沿著白色弧線往上微彎，跟裙子無縫接軌） -->
       <polygon class="hitbox-zone zone-chest" data-zone="chest" points="408,505 452,515 486,550 522,560 556,570 558,568 548,686 508,698 468,690 434,672 414,648 408,568" />
       <!-- 2. 黃色臉頰（左 / 右） -->
-      <polygon class="hitbox-zone zone-cheek" data-zone="cheek" points="442,424 469,430 492,448 484,490 460,484 440,452" />
-      <polygon class="hitbox-zone zone-cheek" data-zone="cheek" points="508,450 538,450 568,444 564,480 538,502 502,506" />
+      <polygon class="hitbox-zone zone-cheek" data-zone="cheek_left" points="442,424 469,430 492,448 484,490 460,484 440,452" />
+      <polygon class="hitbox-zone zone-cheek" data-zone="cheek_right" points="508,450 538,450 568,444 564,480 538,502 502,506" />
       <!-- 5. 紅色裙子（上緣貼齊白色腰線，左側順著斜切白線收緊） -->
-      <polygon class="hitbox-zone zone-skirt" data-zone="skirt" points="414,648 434,700 468,710 508,720 548,700 546,768 510,788 452,794 426,760 416,735" />>
+      <polygon class="hitbox-zone zone-skirt" data-zone="skirt" points="414,648 434,700 468,710 508,720 548,700 546,768 510,788 452,794 426,760 416,735" />
       <!-- 6. 紫色大腿（左緣微收貼齊白色斜線，不再凸出到左邊地板） -->
       <polygon class="hitbox-zone zone-thigh" data-zone="thigh" points="443,786 482,791 520,781 508,875 498,906 456,906 452,872" />
 </svg>
-
+      
       <!-- 返回 SUSPICIOUS 主頁 -->
       <div class="interact-top-left">
         <button id="btnBackToSus" class="interact-btn ui-ctrl" type="button">← 返回</button>
       </div>
-
+      <!-- 左側三段式好感度條（由下往上：一升二 → 二升三 → 三拉滿） -->
+      <div id="affectionBar" class="affection-bar ui-ctrl" aria-hidden="true">
+      <div class="affection-seg"><div id="affFill3" class="affection-fill"></div></div>
+      <div class="affection-seg"><div id="affFill2" class="affection-fill"></div></div>
+      <div class="affection-seg"><div id="affFill1" class="affection-fill"></div></div>
+      </div>
       <!-- 右上角三顆按鈕：影片播放 / 禁音 / 隱藏UI -->
       <div class="interact-top-right">
         <button id="btnToggleVideo" class="interact-btn ui-ctrl" type="button">影片播放</button>
@@ -665,17 +767,37 @@
       <div id="hintToast" class="hint-toast">可觸摸會有反應</div>
 
       <!-- 觸碰後顯示 3 秒的字幕 -->
-      <div id="touchSubtitle" class="touch-subtitle">(J6)</div>
+      <div id="touchSubtitle" class="touch-subtitle"></div>
 
       <!-- 右下角 SUS模式 -->
       <button id="btnOpenSusMode" class="sus-mode-btn ui-ctrl" type="button">SUS模式</button>
     </div>
   </section>
 
-  <!-- ==================== 畫面 4：SUS模式 佔位頁 ==================== -->
+  <!-- ==================== 畫面 4：SUS模式 選擇頁 ==================== -->
   <section id="susModeScreen" class="screen" aria-label="SUS模式">
+    <div id="susModeToast" class="sus-mode-toast"></div>
     <div class="sus-mode-card">
-      <p class="sus-mode-text">在這個模式中你是<br />個變態可以做不適<br />合公共場合的事情<br />如果我轉學成功我<br />就製作因為太多圖<br />層了還會被AI擋掉</p>
+      <div class="sus-mode-choices">
+        <div class="sus-choice-col">
+          <button id="btnModePerv" class="sus-choice-btn is-solid" type="button">變態玩法</button>
+          <div class="sus-choice-stats">
+            <span class="stat-affection">好感-</span>
+            <span class="stat-alert">警戒+</span>
+          </div>
+        </div>
+
+        <div class="sus-choice-col">
+          <button id="btnModeDream" class="sus-choice-btn is-outline" type="button">什枕能夢</button>
+          <div class="sus-choice-stats">
+            <span class="stat-affection">好感+</span>
+            <span class="stat-alert">警戒-</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="sus-mode-note">這兩種玩法可能要月更了</p>
+
       <div class="sus-mode-actions">
         <button id="btnSusModeBackChar" class="modal-btn primary" type="button">返回角色畫面</button>
         <button id="btnSusModeBackHome" class="modal-btn" type="button">返回 SUSPICIOUS</button>
@@ -686,27 +808,109 @@
   <script>
     (function () {
       // ==================== 可快速調整的設定 ====================
-      const AUTH_CODE = "1703";     // 授權碼（不存入瀏覽器快取，重整就會重輸）
-      const DEBUG_HITBOX = false;   // 改成 true 可以看到 6 個觸碰區色塊，方便對齊你的原圖
+      const AUTH_CODE = "1703";          // 授權碼（不存快取，重整必重輸）
+      const DEBUG_HITBOX = false;        // true 可看到觸碰熱區色塊
+     
 
-      // 各觸碰區字幕（目前預設皆顯示 (J6)，之後可分別改成不同台詞）
-      const HITBOX_SUBTITLES = {
-        head: "(好害羞)",
-        cheek: "(很軟嗎)",
-        arm: "(要帶我去哪裡)",
-        chest: "(這裡不可以碰啦)",
-        skirt: "(欸~不要抓我裙子)",
-        thigh: "(你這樣摸我會受不了)"
+      // 分段點擊門檻：一升二 20 下、二升三 30 下、三拉滿 40 下（累計 90 下）
+      const STAGE_STEPS = {
+        to2: 20,
+        to3: 30,
+        toMax: 40
       };
-      // 各觸碰區要疊上去的表情／姿勢圖（放 ./IMG/ 裡，留空 "" 代表不換圖）
-      const HITBOX_OVERLAYS = {
-        head: "",
-        cheek: "",
-        arm: "",
-        chest: "",
-        skirt: "",
-        thigh: ""
+      const TH_STAGE2 = STAGE_STEPS.to2;                  // 累計 50
+      const TH_STAGE3 = TH_STAGE2 + STAGE_STEPS.to3;      // 累計 125
+      const TH_MAX    = TH_STAGE3 + STAGE_STEPS.toMax;    // 累計 250
+      const STORAGE_KEY = "grandpa_affection_clicks_v1";
+
+      // 4 張待機底圖（中間層 #stageOverlay；第 1 階段若想直接用 #sceneImg 原圖可留空 ""）
+      const STAGE_BASE_IMAGES = {
+        1: "IMG/第一階段/待機.jpeg",
+        2: "IMG/第二階段/第二階段底.jpeg",
+        3: "IMG/第三階段/第三階段底圖.jpeg",
+        4: "IMG/滿階段/第三滿底圖.jpg"
       };
+
+      // 4 階段 × 7 部位 = 28 句獨立台詞（第 2、3、4 階段請自行改成你要的台詞）
+      const STAGE_SUBTITLES = {
+        1: {
+          head: "(好害羞)",
+          cheek_left: "(左臉很軟嗎)",
+          cheek_right: "(右臉也會癢啦)",
+          arm: "(要帶我去哪裡)",
+          chest: "(這裡不可以碰啦)",
+          skirt: "(欸~不要抓我裙子)",
+          thigh: "(你這樣摸我會受不了)"
+        },
+        2: {
+          head: "(等、等等啦…頭髮會亂掉的)",
+          cheek_left: "(幹嘛一直戳…臉很燙耶)",
+          cheek_right: "(別笑了…我只是車廂太熱才紅的)",
+          arm: "(手…想牽著的話也不是不行啦)",
+          chest: "(咚咚跳好大聲…不要靠那麼近)",
+          skirt: "(欸、突然這樣…我會嚇一跳啦)",
+          thigh: "(嗚…別突然碰那裡，我會腿軟站不穩啦)"
+        },
+        3: {
+          head: "(其實…被你摸頭好像滿安心的)",
+          cheek_left: "(再這樣戳…我真的要躲起來囉)",
+          cheek_right: "(才沒有偷笑…不准一直看這邊)",
+          arm: "(袖口被拉住了…你是想牽我嗎？)",
+          chest: "(被你碰到…整個人都暈暈的)",
+          skirt: "(噓…車廂裡還有人會看到耶)",
+          thigh: "(腿、腿真的軟了…你要好好扶住我喔)"
+        },
+        4: {
+          head: "(再多摸一下…我會害羞到睡不著)",
+          cheek_left: "(臉這麼紅…還不是因為喜歡你)",
+          cheek_right: "(笨蛋…這樣盯著我，會說不出話啦)",
+          arm: "(到站也…不想先放開你的手)",
+          chest: "(我的心跳…真的只對你藏不住嘛)",
+          skirt: "(真、真拿你沒辦法…回去再說嘛)",
+          thigh: "(害羞到沒力了…這班車讓我一直靠著你吧)"
+        }
+      };
+
+      // 4 階段 × 7 部位 = 28 張反應圖（檔名不同再自行修改）
+      const STAGE_OVERLAYS = {
+        1: {
+          head: "IMG/第一階段/摸頭.jpeg",
+          cheek_left: "IMG/第一階段/摸左臉.jpeg",
+          cheek_right: "IMG/第一階段/摸右臉.jpeg",
+          arm: "IMG/第一階段/被摸肩膀.jpeg",
+          chest: "IMG/第一階段/摸胸.jpeg",
+          skirt: "IMG/第一階段/被摸裙子.jpeg",
+          thigh: "IMG/第一階段/摸腿.jpeg"
+        },
+        2: {
+          head: "IMG/第二階段/第二階段被摸到頭頂.jpeg",
+          cheek_left: "IMG/第二階段/第二階段被摸到右臉.jpeg",
+          cheek_right: "IMG/第二階段/第二階段被摸到左臉.jpeg",
+          arm: "IMG/第二階段/第二階段被摸到肩膀.jpeg",
+          chest: "IMG/第二階段/第二階段被摸到胸部.jpeg",
+          skirt: "IMG/第二階段/第二階段被摸到裙子.jpeg",
+          thigh: "IMG/第二階段/第二階段被摸到腿部.jpeg"
+        },
+        3: {
+          head: "IMG/第三階段/第三階段被摸到頭頂.jpeg",
+          cheek_left: "IMG/第三階段/第三階段被碰到右臉.jpeg",
+          cheek_right: "IMG/第三階段/第三階段被碰到左臉.jpeg",
+          arm: "IMG/第三階段/第三階段被摸到肩膀.jpeg",
+          chest: "IMG/第三階段/第三階段被摸到胸部.jpeg",
+          skirt: "IMG/第三階段/第三階段被摸到裙子.jpeg",
+          thigh: "IMG/第三階段/第三階段被摸到腿部.jpg"
+        },
+        4: {
+          head: "IMG/滿階段/摸頭.jpg",
+          cheek_left: "IMG/滿階段/右臉.jpg",
+          cheek_right: "IMG/滿階段/左臉.jpg",
+          arm: "IMG/滿階段/手.jpg",
+          chest: "IMG/滿階段/胸.jpg",
+          skirt: "IMG/滿階段/裙子.jpg",
+          thigh: "IMG/滿階段/腿.jpg"
+        }
+      };
+
       // ==================== DOM 元素 ====================
       const lockScreen = document.getElementById("lockScreen");
       const suspiciousScreen = document.getElementById("suspiciousScreen");
@@ -722,9 +926,15 @@
 
       const sceneMediaWrap = document.getElementById("sceneMediaWrap");
       const sceneImg = document.getElementById("sceneImg");
+      const stageOverlay = document.getElementById("stageOverlay");
+      const reactionOverlay = document.getElementById("reactionOverlay");
       const sceneVideo = document.getElementById("sceneVideo");
       const sceneVideoSource = sceneVideo.querySelector("source");
       const hitboxSvg = document.getElementById("hitboxSvg");
+
+      const affFill1 = document.getElementById("affFill1");
+      const affFill2 = document.getElementById("affFill2");
+      const affFill3 = document.getElementById("affFill3");
 
       const btnBackToSus = document.getElementById("btnBackToSus");
       const btnToggleVideo = document.getElementById("btnToggleVideo");
@@ -739,15 +949,102 @@
       const btnSusModeBackChar = document.getElementById("btnSusModeBackChar");
       const btnSusModeBackHome = document.getElementById("btnSusModeBackHome");
 
-      // ==================== 狀態變數（只留在記憶體） ====================
+      // ==================== 狀態變數 ====================
       let isMuted = false;
       let isUiHidden = false;
       let isVideoPlaying = false;
       let hintTimer = null;
       let subtitleTimer = null;
+      let affectionClicks = loadAffection();
+      
 
       if (DEBUG_HITBOX) {
         hitboxSvg.classList.add("debug-hitboxes");
+      }
+
+      // ==================== 好感度儲存與階段計算 ====================
+      function loadAffection() {
+        try {
+          const raw = parseInt(localStorage.getItem(STORAGE_KEY), 10);
+          if (Number.isFinite(raw) && raw >= 0) {
+            return Math.min(raw, TH_MAX);
+          }
+        } catch (_) {}
+        return 0;
+      }
+
+      function saveAffection() {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(affectionClicks));
+        } catch (_) {}
+      }
+
+      // 1 = 第一階段，2 = 第二階段，3 = 第三階段，4 = 第三階段拉滿（解鎖 SUS模式）
+      function getStage(clicks) {
+        if (clicks >= TH_MAX) return 4;
+        if (clicks >= TH_STAGE3) return 3;
+        if (clicks >= TH_STAGE2) return 2;
+        return 1;
+      }
+
+      // 共用疊層圖片載入（避免缺圖破圖、避免快速連點覆蓋）
+      function applyOverlayImage(imgEl, src) {
+        if (!src) {
+          imgEl.classList.remove("is-show");
+          imgEl.dataset.currentSrc = "";
+          return;
+        }
+        if (imgEl.dataset.currentSrc === src) {
+          if (imgEl.complete && imgEl.naturalWidth > 0) {
+            imgEl.classList.add("is-show");
+          } else {
+            imgEl.classList.remove("is-show");
+          }
+          return;
+        }
+        imgEl.dataset.currentSrc = src;
+        imgEl.onload = () => {
+          if (imgEl.dataset.currentSrc === src) {
+            imgEl.classList.add("is-show");
+          }
+        };
+        imgEl.onerror = () => {
+          if (imgEl.dataset.currentSrc === src) {
+            imgEl.classList.remove("is-show");
+          }
+        };
+        imgEl.src = src;
+      }
+
+      function updateAffectionUI() {
+        const p1 = Math.min(1, Math.max(0, affectionClicks / STAGE_STEPS.to2)) * 100;
+        const p2 = Math.min(1, Math.max(0, (affectionClicks - TH_STAGE2) / STAGE_STEPS.to3)) * 100;
+        const p3 = Math.min(1, Math.max(0, (affectionClicks - TH_STAGE3) / STAGE_STEPS.toMax)) * 100;
+
+        affFill1.style.height = `${p1}%`;
+        affFill2.style.height = `${p2}%`;
+        affFill3.style.height = `${p3}%`;
+
+        const stage = getStage(affectionClicks);
+        const isUnlocked = stage >= 4;
+        btnOpenSusMode.classList.toggle("is-locked", !isUnlocked);
+        btnOpenSusMode.setAttribute("aria-disabled", String(!isUnlocked));
+
+        if (!isVideoPlaying) {
+          applyOverlayImage(stageOverlay, STAGE_BASE_IMAGES[stage] || "");
+        }
+
+        
+      }
+
+      function triggerStageUpgradeHint(nextStage) {
+        if (nextStage === 2) {
+          showHint("好感度提升至第二階段！", 2200);
+        } else if (nextStage === 3) {
+          showHint("好感度提升至第三階段！", 2200);
+        } else if (nextStage === 4) {
+          showHint("已解鎖 SUS模式！", 2800);
+        }
       }
 
       // ==================== 畫面切換 ====================
@@ -793,7 +1090,7 @@
         } else {
           lockError.classList.add("is-show");
           pinPanel.classList.remove("is-error");
-          void pinPanel.offsetWidth; // 重新觸發震動動畫
+          void pinPanel.offsetWidth;
           pinPanel.classList.add("is-error");
           pinInputs.forEach(input => { input.value = ""; });
           pinInputs[0].focus();
@@ -836,6 +1133,7 @@
       // ==================== SUSPICIOUS 主頁 ====================
       function openCharacter1() {
         stopVideoMode();
+        updateAffectionUI();
         showScreen(interactScreen);
         showHint("可觸摸會有反應", 1500);
       }
@@ -848,10 +1146,9 @@
         }
       });
 
-      // 設定按鈕目前預留（可按但不觸發動作）
       btnSusSettings.addEventListener("click", () => {});
 
-      // ==================== 提示詞與 3 秒字幕 ====================
+      // ==================== 提示詞與 2 秒字幕／反應圖 ====================
       function showHint(text, durationMs) {
         clearTimeout(hintTimer);
         hintToast.textContent = text;
@@ -861,20 +1158,15 @@
         }, durationMs);
       }
 
-      const reactionOverlay = document.getElementById("reactionOverlay");
-
-      function showTouchSubtitle(zoneKey) {
+      function showTouchSubtitle(zoneKey, stage) {
         clearTimeout(subtitleTimer);
-        touchSubtitle.textContent = HITBOX_SUBTITLES[zoneKey] || "(J6)";
+        const stageTexts = STAGE_SUBTITLES[stage] || STAGE_SUBTITLES[1];
+        const stageImgs = STAGE_OVERLAYS[stage] || STAGE_OVERLAYS[1];
+
+        touchSubtitle.textContent = stageTexts[zoneKey] || "(J6)";
         touchSubtitle.classList.add("is-show");
 
-        const overlaySrc = HITBOX_OVERLAYS[zoneKey];
-        if (overlaySrc) {
-          reactionOverlay.src = overlaySrc;
-          reactionOverlay.classList.add("is-show");
-        } else {
-          reactionOverlay.classList.remove("is-show");
-        }
+        applyOverlayImage(reactionOverlay, stageImgs[zoneKey] || "");
 
         subtitleTimer = setTimeout(() => {
           touchSubtitle.classList.remove("is-show");
@@ -882,7 +1174,7 @@
         }, 2000);
       }
 
-function spawnHeart(x, y) {
+      function spawnHeart(x, y) {
         const heart = document.createElement("span");
         heart.className = "floating-heart";
         heart.textContent = "❤️";
@@ -897,17 +1189,30 @@ function spawnHeart(x, y) {
       hitboxSvg.querySelectorAll(".hitbox-zone").forEach(zone => {
         zone.addEventListener("click", (e) => {
           if (isVideoPlaying) return;
-          showTouchSubtitle(zone.dataset.zone);
+          const zoneKey = zone.dataset.zone;
+          const prevStage = getStage(affectionClicks);
+
+          showTouchSubtitle(zoneKey, prevStage);
           spawnHeart(e.clientX, e.clientY);
+
+          if (affectionClicks < TH_MAX) {
+            affectionClicks += 1;
+            saveAffection();
+            const nextStage = getStage(affectionClicks);
+            updateAffectionUI();
+            if (nextStage > prevStage) {
+              triggerStageUpgradeHint(nextStage);
+            }
+          }
         });
       });
 
       // ==================== 按鈕透明度（禁音 70% / 隱藏UI 10%） ====================
       function applyUiOpacity() {
         if (isUiHidden) {
-          uiCtrls.forEach(btn => { btn.style.opacity = "0.1"; });
+          uiCtrls.forEach(el => { el.style.opacity = "0.1"; });
         } else {
-          uiCtrls.forEach(btn => { btn.style.opacity = "1"; });
+          uiCtrls.forEach(el => { el.style.opacity = ""; });
           if (isMuted) {
             btnToggleMute.style.opacity = "0.7";
           }
@@ -940,6 +1245,10 @@ function spawnHeart(x, y) {
           sceneImg.style.display = "block";
         }
 
+        stageOverlay.style.display = "";
+        reactionOverlay.style.display = "";
+        updateAffectionUI();
+
         hitboxSvg.style.pointerEvents = "auto";
         btnToggleVideo.textContent = "影片播放";
         btnToggleVideo.classList.remove("is-active-video");
@@ -947,6 +1256,12 @@ function spawnHeart(x, y) {
 
       function startVideoMode() {
         isVideoPlaying = true;
+        clearTimeout(subtitleTimer);
+        touchSubtitle.classList.remove("is-show");
+        reactionOverlay.classList.remove("is-show");
+        stageOverlay.style.display = "none";
+        reactionOverlay.style.display = "none";
+
         sceneImg.style.display = "none";
         document.getElementById("sceneFallback").style.display = "none";
         sceneVideo.style.display = "block";
@@ -982,14 +1297,23 @@ function spawnHeart(x, y) {
       });
 
       // ==================== 返回與 SUS模式 切換 ====================
-      btnBackToSus.addEventListener("click", () => {
-        stopVideoMode();
+      function clearTouchEffects() {
         clearTimeout(subtitleTimer);
         touchSubtitle.classList.remove("is-show");
+        reactionOverlay.classList.remove("is-show");
+      }
+
+      btnBackToSus.addEventListener("click", () => {
+        stopVideoMode();
+        clearTouchEffects();
         showScreen(suspiciousScreen);
       });
 
       btnOpenSusMode.addEventListener("click", () => {
+        if (getStage(affectionClicks) < 4) {
+          showHint("好感度拉滿後解鎖", 1500);
+          return;
+        }
         if (isVideoPlaying) sceneVideo.pause();
         showScreen(susModeScreen);
       });
@@ -1000,10 +1324,59 @@ function spawnHeart(x, y) {
 
       btnSusModeBackHome.addEventListener("click", () => {
         stopVideoMode();
-        clearTimeout(subtitleTimer);
-        touchSubtitle.classList.remove("is-show");
+        clearTouchEffects();
         showScreen(suspiciousScreen);
       });
+      
+// ==================== SUS模式 選項按鈕（暫時提示開發中） ====================
+      const btnModePerv = document.getElementById("btnModePerv");
+      const btnModeDream = document.getElementById("btnModeDream");
+      const susModeToast = document.getElementById("susModeToast");
+      let susToastTimer = null;
+
+      function showSusToast(text, durationMs = 1800) {
+        clearTimeout(susToastTimer);
+        susModeToast.textContent = text;
+        susModeToast.classList.add("is-show");
+        susToastTimer = setTimeout(() => {
+          susModeToast.classList.remove("is-show");
+        }, durationMs);
+      }
+
+      btnModePerv.addEventListener("click", () => {
+        showSusToast("「變態玩法」開發中，預計月更！");
+      });
+
+      btnModeDream.addEventListener("click", () => {
+        showSusToast("「什枕能夢」開發中，預計月更！");
+      });
+      // 初始化好感度介面
+      updateAffectionUI();
+
+      // ==================== 重置好感度按鈕 ====================
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.textContent = "重置";
+      resetBtn.className = "ui-ctrl";
+      resetBtn.style.cssText =
+        "position:absolute;left:16px;bottom:14px;z-index:20;" +
+        "padding:6px 14px;border:3px solid #df5a78;border-radius:10px;" +
+        "background:rgba(255,255,255,0.92);color:#df5a78;" +
+        "font-size:clamp(0.88rem,1.8vw,1.1rem);font-weight:800;line-height:1.2;cursor:pointer;" +
+        "box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.2s ease;";
+
+      resetBtn.addEventListener("click", () => {
+        if (!confirm("確定要重置好感度嗎？")) return;
+        affectionClicks = 0;
+        saveAffection();
+        clearTouchEffects();
+        updateAffectionUI();
+        showHint("已重置好感度", 1500);
+      });
+
+      sceneMediaWrap.appendChild(resetBtn);
+      uiCtrls.push(resetBtn);
+      // ==================== 重置好感度按鈕結束 ====================
     })();
   </script>
 </body>
